@@ -82,6 +82,10 @@ while IFS= read -r l; do
   v=$(printf '%s' "$v" | sed 's/[\\"$]/\\&/g')
   printf 'set(%s "%s")\n' "$k" "$v" >> "$EST/nuvio-env.cmake.new"
 done < "$ENVF"
+# NUVIO_EXTRA_DEFS="NV_A NV_B=1": extra compile definitions for test builds.
+if [ -n "${NUVIO_EXTRA_DEFS:-}" ]; then
+  printf 'set(NV_EXTRA_DEFS "%s")\n' "$NUVIO_EXTRA_DEFS" >> "$EST/nuvio-env.cmake.new"
+fi
 # Nao invalida CMake por timestamp quando a configuracao e identica.
 if cmp -s "$EST/nuvio-env.cmake.new" "$EST/nuvio-env.cmake"; then rm "$EST/nuvio-env.cmake.new"
 else mv "$EST/nuvio-env.cmake.new" "$EST/nuvio-env.cmake"; fi

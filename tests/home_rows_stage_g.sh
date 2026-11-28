@@ -14,5 +14,5 @@ s=Path('src/descoberta.c').read_text();a=s.index('static int prioCatalogo(');b=s
 Path(sys.argv[1]).with_name('stage-g-quota.inc').write_text(s[a:b])
 PY
 cc -O1 -g -DNV_ANDROID -DFIL_TESTE -Isrc -I"$work" -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
- src/fileiras.c src/catordem.c src/catordemcache.c src/js.c tests/home_rows_stage_g.c -pthread -o "$work/test"
+ src/fileiras.c src/sazonal.c src/catordem.c src/catordemcache.c src/js.c tests/home_rows_stage_g.c -pthread -o "$work/test"
 "$work/test"

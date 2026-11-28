@@ -14,6 +14,9 @@ __attribute__((weak)) int familia_cartoes(FamCartao *o, int m) { (void)o; (void)
 #include "homeestado.h"
 #include "sessao.h"
 #include "colecoes.h"
+#include "sazonal.h"
+#define SAZ_MAX 20   // seasonal row length (sazonalMontar)
+static int sazonalMontar(CatItem *saida, int max, const Sazonal **qual);
 #include "marco.h"
 #include "metaprov.h"
 #include "armids.h"
@@ -4964,6 +4967,21 @@ static void *montar(void *u) {
       snprintf(f0->tipo,   sizeof f0->tipo,   "movie");
       f0->ini = 0; f0->n = nContinuar;
     }
+    // THE SEASONAL ROW (sazonal.h): synthetic like the one above, right
+    // after it in the home order (fileiras.c pins it there).
+    { const Sazonal *sz = NULL;
+      int k;
+      GARANTE(SAZ_MAX);
+      k = n + SAZ_MAX <= cap ? sazonalMontar(lote + n, SAZ_MAX, &sz) : 0;
+      if (k > 0 && sz) {
+        CatFileira *fs = &fil[nFil++];
+        memset(fs, 0, sizeof *fs);
+        snprintf(fs->chave,  sizeof fs->chave,  "%s", sz->chave);
+        snprintf(fs->titulo, sizeof fs->titulo, "%s", sz->titulo);
+        snprintf(fs->tipo,   sizeof fs->tipo,   "movie");
+        fs->ini = n; fs->n = k;
+        n += k;
+      } }
 
 
     lerPrefs();
@@ -9423,6 +9441,168 @@ static int deMetaTmdb(const char *p, const char *f, const char *tipoPadrao,
   d->nota = (int)(js_num(p, f, "vote_average", 0.0) * 10.0 + 0.5);
   js_texto(p, f, "overview", d->sinopse, sizeof d->sinopse);
   return 1;
+}
+
+// THE SEASONAL ROW (sazonal.h). The season's TMDB keyword is looked up by name
+// (search/keyword, exact match), then its popular films and shows (discover,
+// popularity) become one row: two films to one show, the ones already watched
+// at the end. Kept 6 h per season and language, so a home rebuild costs no
+// request. 0 = no season, setting off, no TMDB key, or nothing found.
+static struct { char chave[32], idioma[16]; time_t em; int n; CatItem itens[SAZ_MAX]; } sazCache;
+static pthread_mutex_t sazTrava = PTHREAD_MUTEX_INITIALIZER;
+static long sazonalPalavra(const char *tag, const char *chave) {
+  char url[700], enc[160];
+  size_t z = 0;
+  for (const unsigned char *c = (const unsigned char *)tag; *c && z + 4 < sizeof enc; c++) {
+    if ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')) enc[z++] = (char)*c;
+    else { snprintf(enc + z, 4, "%%%02X", *c); z += 3; }
+  }
+  enc[z] = 0;
+  snprintf(url, sizeof url, "%s/search/keyword?api_key=%s&query=%s", TMDB, chave, enc);
+  char *corpo = rede_baixar(url, 12);
+  long id = 0;
+  if (corpo) {
+    const char *fim = corpo + strlen(corpo);
+    for (const char *p = js_array(corpo, fim, "results"); p && !id; p = js_prox(js_fim(p))) {
+      char nome[96] = "";
+      if (js_texto(p, js_fim(p), "name", nome, sizeof nome) && !strcasecmp(nome, tag))
+        id = (long)js_num(p, js_fim(p), "id", 0.0);
+    }
+    free(corpo);
+  }
+  return id;
+}
+// NO ANIME (owner, 27 Nov 2026): a Japanese-language animation (genre 16) is
+// left out; Western animation (Charlie Brown, the Grinch) stays.
+static int sazonalAnime(const char *p, const char *fim) {
+  char lingua[8] = "";
+  js_texto(p, fim, "original_language", lingua, sizeof lingua);
+  if (strcmp(lingua, "ja")) return 0;
+  const char *g = js_array(p, fim, "genre_ids");
+  for (; g && g < fim; g = js_prox(js_fim(g)))
+    if (atol(g) == 16) return 1;
+  return 0;
+}
+static int sazonalPagina(const char *mt, long palavra, long semAnime, const char *chave,
+                         const char *idioma, CatItem *saida, int max) {
+  char url[900], sem[48] = "";
+  int n = 0;
+  if (semAnime > 0) snprintf(sem, sizeof sem, "&without_keywords=%ld", semAnime);
+  snprintf(url, sizeof url, "%s/discover/%s?api_key=%s&language=%s&page=1&sort_by=popularity.desc"
+           "&with_keywords=%ld%s&vote_count.gte=20&include_adult=false",
+           TMDB, mt, chave, idioma, palavra, sem);
+  char *corpo = rede_baixar(url, 12);
+  if (!corpo) return 0;
+  const char *fim = corpo + strlen(corpo);
+  for (const char *p = js_array(corpo, fim, "results"); p && n < max; p = js_prox(js_fim(p)))
+    if (!sazonalAnime(p, js_fim(p)) &&
+        deMetaTmdb(p, js_fim(p), !strcmp(mt, "tv") ? "series" : "movie", &saida[n]) &&
+        saida[n].poster[0]) n++;
+  free(corpo);
+  return n;
+}
+// The seasonal cards look like every other big card (owner, 27 Nov 2026: "it
+// should have the imdb ratings like all the other big cards"): each TMDB
+// result is mapped to its IMDb id (one TMDB request) and its Cinemeta/Nuvio
+// sheet then gives the genres and the real IMDb rating. Five cards at a time,
+// so 20 cards cost about four round trips; a card that maps to nothing keeps its
+// tmdb: id and shows no rating (a TMDB vote is never labelled IMDb).
+typedef struct { CatItem *it; NvPerfilSessao sessao; char chave[128]; } SazIdArg;
+static void *sazonalIdFio(void *v) {
+  SazIdArg *a = v;
+  CatItem *d = a->it;
+  char url[300], tt[24] = "", *corpo;
+  int serie = !strcmp(d->tipo, "series");
+  if (!descSessaoVincular(a->sessao)) return NULL;
+  snprintf(url, sizeof url, "%s/%s/%ld/external_ids?api_key=%s", TMDB,
+           serie ? "tv" : "movie", d->tmdb, a->chave);
+  corpo = rede_baixar(url, 10);
+  if (corpo) { js_texto(corpo, NULL, "imdb_id", tt, sizeof tt); free(corpo); }
+  if (!idbase_e_imdb(tt)) return NULL;
+  snprintf(d->imdb, sizeof d->imdb, "%s", tt);
+  d->nota = 0;   // the TMDB vote; only Cinemeta's imdbRating replaces it
+  { int fil = 1;
+    char *cm = cinemetaMeta(d->tipo, tt, &fil);
+    if (cm) {
+      char lista[160];
+      generosDe(cm, lista, sizeof lista, serie ? "series" : "movie");
+      // Type and two genres, like deMeta: a third pushed the IMDb badge off
+      // the card (Hawkeye: "TV Show · Drama · Comedy · Action & Adventure").
+      { char *q = lista; for (int k = 0; k < 3 && q; k++) { q = strstr(q, "  \xc2\xb7  "); if (q && k < 2) q += 5; }
+        if (q) *q = 0; }
+      if (lista[0]) snprintf(d->genero, sizeof d->genero, "%s", lista);
+      double nota = js_num(cm, NULL, "imdbRating", 0.0);
+      if (nota > 0.0) { int n10 = (int)(nota * 10.0 + 0.5); d->nota = n10 > 99 ? n10 / 10 : n10; }
+      free(cm);
+    } }
+  return NULL;
+}
+static void sazonalIds(CatItem *it, int n, const char *chave) {
+  // Five at a time: every thread gets an 8 MB stack on Android and the .tpk
+  // (pthread_create is wrapped), and the 32-bit TVs have little address space.
+  enum { LOTE = 5 };
+  pthread_t fios[LOTE];
+  SazIdArg args[LOTE];
+  NvPerfilSessao ss = descSessao();
+  for (int ini = 0; ini < n; ini += LOTE) {
+    int vivo[LOTE] = {0}, k = n - ini < LOTE ? n - ini : LOTE;
+    for (int j = 0; j < k; j++) {
+      args[j].it = &it[ini + j]; args[j].sessao = ss;
+      snprintf(args[j].chave, sizeof args[j].chave, "%s", chave);
+      vivo[j] = pthread_create(&fios[j], NULL, sazonalIdFio, &args[j]) == 0;
+      if (!vivo[j]) sazonalIdFio(&args[j]);
+    }
+    for (int j = 0; j < k; j++) if (vivo[j]) pthread_join(fios[j], NULL);
+  }
+}
+static int sazonalMontar(CatItem *saida, int max, const Sazonal **qual) {
+  const Sazonal *s = sazonal_atual();
+  char chave[128], idioma[16];
+  int n = 0;
+  *qual = s;
+  if (!s || !ajustes_sazonal() || max < 1) return 0;
+  if (max > SAZ_MAX) max = SAZ_MAX;
+  snprintf(chave, sizeof chave, "%s", desc_chave_tmdb());
+  snprintf(idioma, sizeof idioma, "%s", desc_tmdb_idioma());
+  if (!chave[0]) return 0;
+  pthread_mutex_lock(&sazTrava);
+  if (!strcmp(sazCache.chave, s->chave) && !strcmp(sazCache.idioma, idioma) &&
+      time(NULL) - sazCache.em < 6 * 3600 && sazCache.n > 0) {
+    n = sazCache.n < max ? sazCache.n : max;
+    memcpy(saida, sazCache.itens, sizeof(CatItem) * (size_t)n);
+    pthread_mutex_unlock(&sazTrava);
+    return n;
+  }
+  pthread_mutex_unlock(&sazTrava);
+  long palavra = sazonalPalavra(s->tag, chave);
+  if (palavra <= 0) { printf("[sazonal] %s: palavra \"%s\" nao achada no TMDB\n", s->chave, s->tag); return 0; }
+  CatItem *f = calloc(SAZ_MAX, sizeof *f), *t = calloc(SAZ_MAX, sizeof *t);
+  if (!f || !t) { free(f); free(t); return 0; }
+  long anime = sazonalPalavra("anime", chave);
+  int nf = sazonalPagina("movie", palavra, anime, chave, idioma, f, SAZ_MAX);
+  int nt = sazonalPagina("tv", palavra, anime, chave, idioma, t, SAZ_MAX);
+  // Two films to one show, in popularity order; watched titles go last.
+  for (int pass = 0; pass < 2; pass++) {
+    int a = 0, b = 0;
+    while (n < max && (a < nf || b < nt)) {
+      const CatItem *c = NULL;
+      if (a < nf && (b >= nt || (a + b) % 3 != 2)) c = &f[a++]; else if (b < nt) c = &t[b++];
+      if (!c) break;
+      if ((desc_filme_visto(c) != 0) != pass) continue;
+      saida[n++] = *c;
+    }
+  }
+  free(f); free(t);
+  sazonalIds(saida, n, chave);
+  { int comNota = 0; for (int i = 0; i < n; i++) comNota += saida[i].nota > 0 && idbase_e_imdb(saida[i].imdb);
+    printf("[sazonal] %s: palavra %ld, %d filmes, %d series -> %d na fileira, %d com IMDb\n", s->chave, palavra, nf, nt, n, comNota); }
+  pthread_mutex_lock(&sazTrava);
+  snprintf(sazCache.chave, sizeof sazCache.chave, "%s", s->chave);
+  snprintf(sazCache.idioma, sizeof sazCache.idioma, "%s", idioma);
+  sazCache.em = time(NULL); sazCache.n = n;
+  memcpy(sazCache.itens, saida, sizeof(CatItem) * (size_t)n);
+  pthread_mutex_unlock(&sazTrava);
+  return n;
 }
 
 // Entrada de lista do Trakt ({type, movie:{...}} / {type, show:{...}}). So

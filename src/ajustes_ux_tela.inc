@@ -103,6 +103,7 @@ static const Item TELA[] = {
       OPC(AJ_CW_THUMB),
       OPC(AJ_CW_BLUR_PROX),
       OPC(AJ_CW_ORDEM),
+      OPC(AJ_SAZONAL),
     ROT("Sidebar"),
       OPC(AJ_MENU_TOPO),
       OPC(AJ_RAIL_MODERNA),

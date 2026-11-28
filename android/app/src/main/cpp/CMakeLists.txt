@@ -152,6 +152,11 @@ endif()
 if(NV_VERSAO_BETTER)
   set(NV_VERSAO "${NV_VERSAO_BETTER}")
 endif()
+# Test builds: tools/android.sh NUVIO_EXTRA_DEFS (space-separated).
+if(NV_EXTRA_DEFS)
+  separate_arguments(NV_EXTRA_DEFS_LIST UNIX_COMMAND "${NV_EXTRA_DEFS}")
+  target_compile_definitions(main PRIVATE ${NV_EXTRA_DEFS_LIST})
+endif()
 foreach(k ${NV_KEYS})
   # \" literal: o gerador de build escapa o resto.
   target_compile_definitions(main PRIVATE "${k}=\"${${k}}\"")

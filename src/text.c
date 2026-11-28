@@ -112,10 +112,10 @@ static SDL_RWops     *rwFonteCam[TXT_NCAM][TXT_FAMILIA_N][TXT_NFONTES];
 // O TERCEIRO e o numeral fino do relogio da tela de descanso (PESO_FINO,
 // fonts/Montserrat-ExtraLight-Relogio.ttf, so digitos e ':'), pelo mesmo
 // caminho: um arquivo, em toda familia.
-static char           caminhoMono[3][512];
-static unsigned char *bytesMono[3];
-static size_t         tamMono[3];
-static int            monoTentada[3];
+static char           caminhoMono[5][512];   // [3]: Christmas title face, [4]: Halloween (PESO_FESTIVA, PESO_ASSUSTADORA)
+static unsigned char *bytesMono[5];
+static size_t         tamMono[5];
+static int            monoTentada[5];
 
 // Le o arquivo inteiro para um buffer novo. NULL se nao abrir.
 static unsigned char *lerTudo(const char *caminho, size_t *tam) {
@@ -261,7 +261,14 @@ enum { PESO_REGULAR, PESO_MEDIUM, PESO_BOLD,
        PESO_MONO_R, PESO_MONO_B,
        // Numeral fino do relogio da tela de descanso (descanso.c). Sem o
        // arquivo cai no Regular da familia.
-       PESO_FINO };
+       PESO_FINO,
+       // THE SEASONAL ROW TITLE (owner, 27 Nov 2026: "make font for that section
+       // christmassy"): Mountains of Christmas (Apache 2.0, fonts/). Only that
+       // title uses it, and only when every character is in the face
+       // (txt_festiva_cobre); without the file it falls back to the Bold.
+       PESO_FESTIVA,
+       // The Halloween row title (owner, 27 Nov 2026: "use spooky font", picked Nosifer, OFL, fonts/), same rules.
+       PESO_ASSUSTADORA };
 static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { NV_FT_TITULO1,  PESO_BOLD   },   // titulo do filme na tela de detalhe
   // ERA PESO_REGULAR, pelo cabecalho espacado da pagina de titulo do app da
@@ -457,6 +464,8 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 16, PESO_BOLD }, { 17, PESO_REGULAR }, { 16, PESO_REGULAR },
   { 24, PESO_MEDIUM },  // TXT_HERO_META_G
   { 27, PESO_MEDIUM },  // TXT_HERO_META_GG
+  { 48, PESO_FESTIVA },  // TXT_ROW_FESTIVA: seasonal row title (33 Bold reads like 48 of this face)
+  { 34, PESO_ASSUSTADORA },  // TXT_ROW_ASSUSTADORA: Halloween row title, Nosifer (OFL); smaller so its drips clear the cards
 };
 
 // CORPO E PESO de um estilo, para teste e diagnostico (o desenho nao usa:
@@ -1199,7 +1208,7 @@ static int carregarFamilia(TxtFamilia familia) {
         if (!bytesMono[m]) printf("fonte mono indisponivel: %s\n", caminhoMono[m]);
       }
       if (bytesMono[m]) { buf = bytesMono[m]; tam = tamMono[m]; }
-      else { peso = m == 1 ? PESO_BOLD : PESO_REGULAR; buf = bytesPeso[familia][peso]; tam = tamPeso[familia][peso]; }
+      else { peso = m == 1 || m >= 3 ? PESO_BOLD : PESO_REGULAR; buf = bytesPeso[familia][peso]; tam = tamPeso[familia][peso]; }
     } else { buf = bytesPeso[familia][peso]; tam = tamPeso[familia][peso]; }
     rw = SDL_RWFromConstMem(buf, (int)tam);
     fontes[familia][i] = rw
@@ -1238,7 +1247,7 @@ static void abrirEstiloCamada(TxtFamilia familia, int i) {
   if (peso >= PESO_MONO_R) {
     int m = peso - PESO_MONO_R;
     if (bytesMono[m]) { buf = bytesMono[m]; tam = tamMono[m]; }
-    else { peso = m == 1 ? PESO_BOLD : PESO_REGULAR; buf = bytesPeso[familia][peso]; tam = tamPeso[familia][peso]; }
+    else { peso = m == 1 || m >= 3 ? PESO_BOLD : PESO_REGULAR; buf = bytesPeso[familia][peso]; tam = tamPeso[familia][peso]; }
   } else { buf = bytesPeso[familia][peso]; tam = tamPeso[familia][peso]; }
   if (!buf) return;
   rw = SDL_RWFromConstMem(buf, (int)tam);
@@ -1342,6 +1351,8 @@ int txt_iniciar(const char *dirRecursos, float escala) {
   snprintf(caminhoMono[0], 512, "%sfonts/JetBrainsMonoNL-Regular.ttf", base);
   snprintf(caminhoMono[1], 512, "%sfonts/JetBrainsMonoNL-SemiBold.ttf", base);
   snprintf(caminhoMono[2], 512, "%sfonts/Montserrat-ExtraLight-Relogio.ttf", base);
+  snprintf(caminhoMono[3], 512, "%sfonts/MountainsofChristmas-Bold.ttf", base);
+  snprintf(caminhoMono[4], 512, "%sfonts/Nosifer-Regular.ttf", base);
 #ifdef NV_ANDROID
   // Android: nao ha LG_Display nem /usr/share/fonts. A "LG" vira Roboto do
   // sistema e a "Droid" a DroidSans (so nas versoes antigas) ou Roboto.
@@ -1482,7 +1493,7 @@ void txt_encerrar(void) {
   memset(familiaTentada, 0, sizeof familiaTentada);
   memset(avisoFallback, 0, sizeof avisoFallback);
   memset(caminhoReserva, 0, sizeof caminhoReserva);
-  for (int m = 0; m < 3; m++) { free(bytesMono[m]); bytesMono[m] = NULL; tamMono[m] = 0; monoTentada[m] = 0; }
+  for (int m = 0; m < 5; m++) { free(bytesMono[m]); bytesMono[m] = NULL; tamMono[m] = 0; monoTentada[m] = 0; }
   TTF_Quit();
 }
 
@@ -2547,4 +2558,18 @@ float txt_bloco_dir(TxtEstilo estilo, const char *s, int r, int g, int b,
     usado += leading;
   }
   return usado;
+}
+
+// 1 when every character of `s` is basic Latin or Latin-1 (U+0020..U+00FF):
+// what the festive face covers. Anything else (Polish, Cyrillic, CJK, Arabic)
+// draws the seasonal title in the normal row-title style instead.
+int txt_festiva_cobre(const char *s) {
+  const unsigned char *p = (const unsigned char *)s;
+  if (!p || !*p) return 0;
+  while (*p) {
+    if (*p < 0x80) { if (*p < 0x20) return 0; p++; continue; }
+    if ((p[0] == 0xC2 || p[0] == 0xC3) && (p[1] & 0xC0) == 0x80) { p += 2; continue; }
+    return 0;
+  }
+  return 1;
 }

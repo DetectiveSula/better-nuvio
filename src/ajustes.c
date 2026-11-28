@@ -763,6 +763,8 @@ typedef enum {
   // Not rows of their own: the dialog edits them. Synced as official Nuvio's
   // theme_settings.custom_theme_colors ("#RRGGBB,#RRGGBB,#RRGGBB").
   AJ_TEMA_COR1, AJ_TEMA_COR2, AJ_TEMA_COR3,
+  // Seasonal home row (sazonal.h): Christmas, Halloween.
+  AJ_SAZONAL,
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -1936,6 +1938,7 @@ static const Opcao OPCOES[AJ_N] = {
   NUM("Custom color 1", 0, 0xFFFFFF, 1, ""),
   NUM("Custom color 2", 0, 0xFFFFFF, 1, ""),
   NUM("Custom color 3", 0, 0xFFFFFF, 1, ""),
+  ESC("Fileira da temporada", V_LIGA, 2),
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2281,6 +2284,7 @@ static const char *CHAVE[] = {
   "postPlayTrailerLocal", "postPlayTrailerDelayTenthsLocal",
   "-tmdbApiKeyDevice",
   "customThemeColor1Local", "customThemeColor2Local", "customThemeColor3Local",
+  "seasonalRowEnabled",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3524,6 +3528,7 @@ int ajustes_bib_home(void) { return lig(AJ_BIB_HOME); }
 int ajustes_posplay_trailer(void) { return lig(AJ_POSPLAY_TRAILER); }
 Uint32 ajustes_posplay_trailer_espera_ms(void) { return nv_settings_delay_ms(valor[AJ_POSPLAY_TRAILER_ESPERA],25); }
 int ajustes_menu_ocultar_pilula(void) { return lig(AJ_MENU_OCULTAR_PILULA); }
+int ajustes_sazonal(void) { return lig(AJ_SAZONAL); }
 Uint32 ajustes_trailer_detalhe_espera_ms(void) { return nv_settings_delay_ms(valor[AJ_DET_TRAILER_ESPERA],25); }
 int ajustes_posplay_recomendacoes(void) { return lig(AJ_POSPLAY_RECOM); }
 int ajustes_posplay_percent(void) { int v=valor[AJ_POSPLAY_PERCENT];return v>=0&&v<=100?v:0; }
@@ -8285,6 +8290,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_CW_FURTHEST: return "Escolhe o próximo episódio a partir do mais avançado marcado como assistido.";
     case AJ_CW_PROXIMO: return "Ligado, a fileira mostra também o próximo episódio das séries que você acompanha. Desligado, mostra só o que você deixou pela metade.";
     case AJ_CW_NAO_EXIBIDOS: return "A retomada mostra o próximo episódio antes de ir ao ar.";
+    case AJ_SAZONAL: return "Na época certa, uma fileira com filmes e séries do Natal ou do Halloween aparece logo abaixo de Continuar assistindo. Some sozinha quando a época acaba.";
     case AJ_CW_ORDEM: return "Como a retomada se ordena: pelo mais recente, no estilo dos streamings, ou com os episódios futuros num bloco separado.";
     case AJ_CW_CONCLUIDO: return "A partir de quanto do episódio ele conta como assistido e a retomada passa ao próximo.";
     case AJ_CW_MINIMO: return "Quanto você precisa assistir para o título aparecer em Continuar assistindo. Abaixo disso ele não entra na fileira.";

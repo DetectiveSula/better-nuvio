@@ -44,6 +44,7 @@ static const char *ajVisualIcone(int op) {
     case AJ_CW_THUMB: return "aj_rotate-ccw-clock";
     case AJ_CW_BLUR_PROX: return "aj_rotate-ccw-clock";
     case AJ_CW_ORDEM: return "aj_rotate-ccw-clock";
+    case AJ_SAZONAL: return "aj_sparkles";
     case AJ_CW_NAO_EXIBIDOS: return "aj_rotate-ccw-clock";
     case AJ_CW_FURTHEST: return "aj_rotate-ccw-clock";
     case AJ_CW_RETIDO_TAMBEM: return "aj_rotate-ccw-clock";

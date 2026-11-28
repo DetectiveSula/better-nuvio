@@ -203,6 +203,8 @@ typedef enum {
   TXT_MUS_TIT, TXT_MUS_ART, TXT_MUS_TRACK, TXT_MUS_KICK, TXT_MUS_17, TXT_MUS_16,
   TXT_HERO_META_G,  // hero info Grande, 24/500
   TXT_HERO_META_GG, // hero info Muito grande, 27/500
+  TXT_ROW_FESTIVA,  // seasonal row title, Mountains of Christmas (append-only)
+  TXT_ROW_ASSUSTADORA, // Halloween row title, spooky face (append-only)
   TXT_NFONTES
 } TxtEstilo;
 
@@ -333,6 +335,8 @@ void txt_desenhar_tom(TxtLinha l, float x, float y, float cr, float cg, float cb
 // cabecalho. Passe x = -1 para so medir, sem desenhar.
 float txt_tracking(TxtEstilo estilo, const char *s, int r, int g, int b,
                    float x, float y, float alpha, float tracking);
+// 1 when the festive face (TXT_ROW_FESTIVA) covers every character of `s`.
+int txt_festiva_cobre(const char *s);
 float txt_tracking_tom(TxtEstilo estilo, const char *s, float x, float y,
                        float cr, float cg, float cb, float alpha, float tracking);
 

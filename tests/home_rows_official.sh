@@ -16,7 +16,7 @@ e=s.index('\n}\n',b)+3
 Path(sys.argv[1]).write_text(s[a:e])
 PY
 cc -O1 -g -DNV_ANDROID -DFIL_TESTE -Isrc -I"$work" -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
-  src/fileiras.c src/catordem.c src/js.c tests/home_rows_official.c -pthread -o "$work/test"
+  src/fileiras.c src/sazonal.c src/catordem.c src/js.c tests/home_rows_official.c -pthread -o "$work/test"
 for follow in 0 1; do
   for variant in default personal; do
     python3 tests/home_rows_official.py gen "$work/scenario" "$follow" "$variant"

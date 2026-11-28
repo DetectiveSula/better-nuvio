@@ -1,4 +1,5 @@
 #include "fileiras.h"
+#include "sazonal.h"
 #include "dados.h"
 #include "addons.h"
 #include "addonurl.h"
@@ -2488,6 +2489,21 @@ int fil_unir(const char *const *chaves, int n, int *saida, int max) {
   for (j = 0; j < n && q < max; j++) if (!usado[j]) saida[q++] = j;
   if (contaAtiva() && q > 0) q = contaOficial(chaves, n, saida, q, max);
   homeReorder(chaves,saida,q);
+  // THE SEASONAL ROW (sazonal.h) always sits right under Continue Watching
+  // (first when there is none). Every row is registered here automatically, so
+  // "known" cannot mean "placed by the person": it can be hidden in Home rows
+  // or turned off in Settings, not moved.
+  { int s = -1, cw = -1;
+    for (i = 0; i < q; i++) {
+      const char *ch = chaves[saida[i]];
+      if (ch && !strcmp(ch, "continue_watching")) cw = i;
+      else if (s < 0 && sazonal_eh_chave(ch)) s = i;
+    }
+    if (s >= 0) {
+      int alvo = cw >= 0 ? (cw < s ? cw + 1 : cw) : 0, v = saida[s];
+      if (alvo < s) { memmove(saida + alvo + 1, saida + alvo, sizeof(int) * (size_t)(s - alvo)); saida[alvo] = v; }
+      else if (alvo > s) { memmove(saida + s, saida + s + 1, sizeof(int) * (size_t)(alvo - s)); saida[alvo] = v; }
+    } }
   pthread_mutex_unlock(&trava);
   return q;
 }

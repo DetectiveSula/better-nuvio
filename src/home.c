@@ -3,6 +3,7 @@
 // hero no topo, rail fixa à esquerda e fileiras horizontais de posters. A
 // infraestrutura nativa cuida de cache assíncrono, foco e transições.
 #include "home.h"
+#include "sazonal.h"
 #include "memlog.h"
 #include "perfis.h"
 #include "botoes.h"
@@ -2966,6 +2967,10 @@ static void dinAtribuirTipos(int total) {
     } else if (f->tipo == FILEIRA_NORMAL) {
       if (!strcmp(f->chave, "continue_watching") || !strcmp(f->chave, "upcoming_section"))
         continue;
+      // The seasonal row (sazonal.h): the big 16:9 cards of the first catalogue
+      // row (Trending Movies; owner, 27 Nov 2026), and OUTSIDE the alternation,
+      // so the rows after it keep the shapes they had before the season started.
+      if (sazonal_eh_chave(f->chave)) { f->tipo = FILEIRA_DESTAQUE; continue; }
       if (f->base[0] && f->catId[0] && ranking < 1 && f->n >= 5 && sinalRanking(f)) {
         f->tipo = FILEIRA_TOP10_NUM; ranking++;
       } else if (ranking && f->base[0] && f->catId[0] && sinalRanking(f)) {
@@ -7899,11 +7904,16 @@ static float desenhaTituloFil(int r, float y, const char *rot, int cr, int cg, i
   // what made the vertical scroll stutter on the TV CPU.
   const float tr = cr / 255.0f, tg = cg / 255.0f, tb = cb / 255.0f;
   cr = cg = cb = 255;
+  // The seasonal row's title in its festive face (sazonal.h), when the face
+  // has every character of the translated title; otherwise the usual style.
+  const Sazonal *saz = sazonal_por_chave(f->chave);
+  const TxtEstilo estTit = !saz || !saz->festiva || !txt_festiva_cobre(i18n(rot)) ? TXT_ROW_TITULO
+                         : saz->festiva == 2 ? TXT_ROW_ASSUSTADORA : TXT_ROW_FESTIVA;
   if (est == 1) {   // ILHA
     char nb[16] = "";
     if (f->n > 0) snprintf(nb, sizeof nb, "%d", f->n);
     TxtLinha tn = txt_linha(TXT_HERO_META, nb[0] ? nb : " ", 168, 173, 181, 255);
-    *tl = txt_linha_corta(TXT_ROW_TITULO, rot, cr, cg, cb, 255, maxW - 120.0f);
+    *tl = txt_linha_corta(estTit, rot, cr, cg, cb, 255, maxW - 120.0f);
     const float isz = tl->h * 0.56f, ph = tl->h + 4.0f;
     const float w = 22.0f + isz + 12.0f + tl->w + (nb[0] ? 18.0f + tn.w : 0.0f) + 22.0f;
     GfxRect p = { x0, y - 2.0f, w, ph };
@@ -7928,20 +7938,20 @@ static float desenhaTituloFil(int r, float y, const char *rot, int cr, int cg, i
     const char *title = i18n(rot); // txt_tracking bypasses txt_linha's translation.
     idioma_maiusc_em(ajustes_idioma(), up, sizeof up, i18n(tfKicker(f)));
     const float trk = 1.0f;
-    float tw = txt_tracking(TXT_ROW_TITULO, title, cr, cg, cb, -1, 0, 1, trk);
-    *tl = txt_linha_corta(TXT_ROW_TITULO, rot, cr, cg, cb, 255, maxW);
+    float tw = txt_tracking(estTit, title, cr, cg, cb, -1, 0, 1, trk);
+    *tl = txt_linha_corta(estTit, rot, cr, cg, cb, 255, maxW);
     if (tw > 0 && tw <= maxW) {
       const float ky = y - 12.0f, ty = y + 14.0f;
       txt_tracking(TXT_HERO_META, up, (int)(ar * 255), (int)(ag * 255), (int)(ab * 255),
                    x0, ky, 0.78f + 0.22f * k, 3.0f);
-      txt_tracking_tom(TXT_ROW_TITULO, title, x0, ty, tr, tg, tb, 1.0f, trk);
+      txt_tracking_tom(estTit, title, x0, ty, tr, tg, tb, 1.0f, trk);
       tl->w = (int)tw;
       return x0 + tw;
     }
     txt_desenhar_tom(*tl, x0, y, tr, tg, tb, 1.0f);
     return x0 + tl->w;
   }
-  *tl = txt_linha_corta(TXT_ROW_TITULO, rot, cr, cg, cb, 255, maxW);
+  *tl = txt_linha_corta(estTit, rot, cr, cg, cb, 255, maxW);
   if (desenhar) txt_desenhar_tom(*tl, x0, y, tr, tg, tb, 1.0f);
   if (est == 3) {   // ACENTO
     const float bw = 10.0f + 44.0f * k, bh = 10.0f - 3.0f * k;

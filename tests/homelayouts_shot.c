@@ -282,6 +282,13 @@ int main(int argc, char **argv) {
     CatFileira *f = &fils[k];
     snprintf(f->chave, sizeof f->chave, "%s", FILS[k].chave);
     snprintf(f->titulo, sizeof f->titulo, "%s", FILS[k].titulo);
+    // NV_SAZONAL=1: the second row becomes the seasonal row (owner review,
+    // 26 Nov 2026: a "Christmas favourites" row near the top in December).
+    if (getenv("NV_SAZONAL") && k == 1) {
+      int h = !strcmp(getenv("NV_SAZONAL"), "halloween");
+      snprintf(f->chave, sizeof f->chave, h ? "season_halloween" : "season_christmas");
+      snprintf(f->titulo, sizeof f->titulo, h ? "Halloween picks" : "Christmas favourites");
+    }
     snprintf(f->tipo, sizeof f->tipo, "%s", FILS[k].tipo);
     if (FILS[k].catalogo) {
       snprintf(f->base, sizeof f->base, "https://addon.invalid/x");
