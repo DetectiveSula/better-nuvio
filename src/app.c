@@ -174,6 +174,9 @@ void video_tpk_cdn_arquivo(const char *url, int usenet, int item, int file);
 #include "idioma.h"
 #include "descoberta.h"
 #include "familia.h"
+#include "juntos.h"
+#include "juntosui.h"
+#include "familia_ui.h"
 // Stage H: fallback for subset-linked tests that leave familia*.c out; the app links the real one.
 __attribute__((weak)) void familia_passo(void) {}
 __attribute__((weak)) void familia_home_aberta(void) {}
@@ -1347,6 +1350,69 @@ static void buscarParaPlayerModo(int renovar) {
   }
 }
 static void buscarParaPlayer(void) { buscarParaPlayerModo(0); }
+
+// ---- WATCH TOGETHER (juntos.h) ---------------------------------------------
+// OK num cartao da Familia com sala viva: em vez da pagina do titulo, a ilha
+// "Juntar-se a <nome> / Abrir titulo" (mockup 06c). 1 quando abriu a ilha.
+static HomeItem juntosItem;
+static int juntosCartaoVivo(const HomeItem *it) {
+  const CatItem *ci = cat_item(it->indice);
+  FamCartao fc;
+  char linha[64] = "", id[24];
+  int pf = familia_perfil_do_item(ci);
+  if (!pf || !familia_cartao_do_perfil(pf, &fc) || !fc.aoVivo || !juntos_disponivel()) return 0;
+  if (!strcmp(fc.tipo, "series") && fc.temporada > 0 && fc.episodio > 0)
+    snprintf(linha, sizeof linha, i18n("T%d E%d"), fc.temporada, fc.episodio);
+  snprintf(id, sizeof id, "familia:%d", pf);
+  juntosItem = *it;
+  juntosui_escolha_abrir(fc.sala, fc.nome, fc.avatar, id, ci->titulo, linha, it->indice);
+  return 1;
+}
+// O convidado entrou: toca o que a sala toca, com a fonte DESTA TV (a primeira
+// boa da lista, como o Reproduzir do detalhe). O relogio alinha a posicao.
+static void juntosTocar(const char *ep, double pos) {
+  char imdb[64];
+  int t = 0, e = 0, ni;
+  const char *dp = strchr(ep, ':');
+  snprintf(imdb, sizeof imdb, "%.*s", dp ? (int)(dp - ep) : (int)strlen(ep), ep);
+  if (dp) sscanf(dp, ":%d:%d", &t, &e);
+  ni = cat_indice_por_imdb(imdb);
+  if (ni < 0) {
+    CatItem it;
+    memset(&it, 0, sizeof it);
+    snprintf(it.imdb, sizeof it.imdb, "%s", imdb);
+    snprintf(it.tipo, sizeof it.tipo, "%s", dp ? "series" : "movie");
+    ni = cat_acrescentar(&it);
+  }
+  if (ni < 0) return;
+  limparFonteVOD();
+  if (player_aberto() || player_retido()) player_encerrar();
+  diagnostico_cancelar_vazao();
+  player_abrir(ni, NULL);
+  if (dp && e > 0) player_definir_episodio(t, e);
+  if (pos > 1.0) player_definir_retomada_fonte(pos);
+  novaGeracaoFonte();
+  limparFontePendente();
+  buscarParaPlayer();
+  aguardandoFonte = 1;
+  trocarTela(TELA_PLAYER);
+  printf("[juntos] tocando %s a partir de %.0f s\n", ep, pos > 0 ? pos : 0.0);
+}
+// Por quadro: rede da sala, leitura da Familia com a Home na tela, e os
+// pedidos que a sala faz ao app (tocar, abrir o titulo, avisar).
+static void juntosPasso(Uint32 agora) {
+  char ep[64], aviso[160];
+  double pos = 0;
+  int idx;
+  juntos_quadro(agora);
+  if (tela == TELA_HOME && !player_aberto()) juntos_familia_pedir();
+  if (juntos_pediu_tocar(ep, sizeof ep, &pos)) juntosTocar(ep, pos);
+  if (juntosui_pediu_titulo(&idx) && idx == juntosItem.indice) abrirTitulo(&juntosItem, 1, 1);
+  if (juntos_pediu_aviso(aviso, sizeof aviso)) {
+    if (player_aberto()) player_toast(i18n(aviso), 4000u);
+    else ilha_acao("pl_users", i18n(aviso), 0, NULL, NULL, NULL);
+  }
+}
 
 // RENOVA POR IDADE **E POR DONO** (issue #101).
 //
@@ -3972,6 +4038,7 @@ int app_iniciar(const char *dirArte) {
   // faz isso e recomenda_verificar, la embaixo, com a home ja de pe.
   arranque_etapa("app_iniciar/recomenda_iniciar");
   recomenda_iniciar();
+  juntos_iniciar();
   arranque_etapa("app_iniciar/ilhasinais_iniciar");
   ilhasinais_iniciar();  // a saude da rede passa a ouvir os pedidos (ilha, 02/10)
   arranque_etapa("app_iniciar/atividade_iniciar");
@@ -4504,6 +4571,11 @@ void app_evento(const SDL_Event *e) {
   // O CARTAO DO CELULAR (celbotao.h), aberto de qualquer campo de texto: come
   // o teclado todo ate fechar.
   if (celb_evento(e)) return;
+  // WATCH TOGETHER: a ilha "Juntar-se / Abrir titulo" do cartao ao vivo da
+  // Familia come o teclado todo enquanto aberta (juntosui.h).
+  if (juntosui_escolha_evento(e)) return;
+  // E as reacoes do player (CIMA com os controles escondidos, numa sala).
+  if (juntosui_reacao_evento(e)) return;
   // O GUIA DA 2.0 (novidades20.h) e tela inteira e come o teclado todo,
   // inclusive a AZUL (pula para o resumo). "Abrir o Guia de uso" leva a
   // Ajustes › Sobre e ajuda › Guia de uso.
@@ -5570,6 +5642,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // next catalogue cycle for a fresh read. No network here.
   APP_MARCA("sync_periodico");
   if (!appAdiarTrabalho(agora)) familia_passo();
+  juntosPasso(agora);
   {
   { static int naHome;
     int ehHome = tela == TELA_HOME;
@@ -5968,7 +6041,7 @@ void app_atualizar(float dt, Uint32 agora) {
     HomeItem it;
     SpotPedido pedPessoa;
     if (tela == TELA_HOME && home_pediu_abrir()) {
-      if (home_item_focado(&it)) abrirTitulo(&it, 1, 1);
+      if (home_item_focado(&it) && !juntosCartaoVivo(&it)) abrirTitulo(&it, 1, 1);
     } else if (tela == TELA_EXPLORAR && explorar_pediu_abrir(&idx)) {
       abrirPorIndice(idx);
     } else if (tela == TELA_HOME && home_pediu_tocar()) {
@@ -7805,6 +7878,7 @@ void app_desenhar(Uint32 agora) {
 #endif
     celb_desenhar();
   }
+  if (!registro_aberto()) juntosui_escolha_desenhar(agora);
   CAMADA_SE(diagnostico_intro_aberto());
   if (!registro_aberto()) diagnostico_intro_desenhar(agora);
   // O MEDIDOR DE DESEMPENHO (Ajustes > Desempenho desta TV) nao e mais camada

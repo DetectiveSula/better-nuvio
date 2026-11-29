@@ -121,6 +121,11 @@ typedef struct {
 // 0 quando o pacote saiu SEM NUVIO_REC_URL. Nesse caso nada mais aqui faz
 // coisa alguma, e quem desenha deve esconder a superficie inteira.
 int  recomenda_ativo(void);
+// Watch Together: Authorization + X-Nuvio-Auth: nuvio + X-Nuvio-Perfil (se nao
+// e o principal) em cab[0..3], NULL no fim. 0 sem sessao.
+int  recomenda_cab_conta(const char **cab, char *aut, size_t na, char *via, size_t nv,
+                         char *perf, size_t np);
+const char *recomenda_url_base(void);
 
 // Le cursor e cache do disco. Chamar UMA vez no arranque, depois de
 // dados_iniciar. Nao abre conexao.

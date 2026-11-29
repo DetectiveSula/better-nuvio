@@ -4999,6 +4999,17 @@ void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float 
   gfx_rect(r, t, GFX_MARCA, 0, 0, 0, 0.0f, cr, cg, cb, ca);
 }
 
+void gfx_icone_cor(GfxRect r, const char *nome, float a) {
+  char cam[600];
+  GLuint t;
+  if (!nome || !nome[0] || a <= 0.0f || r.w <= 0.0f || r.h <= 0.0f || !dirIcones[0]) return;
+  snprintf(cam, sizeof cam, "%s/%s.png", dirIcones, nome);
+  t = tex_obter_larg(cam, r.w);
+  if (!t) return;
+  gfx_tex_aspect_atual = 0.0f;
+  gfx_rect(r, t, GFX_ARTE, 0, 0, 0, 0.0f, 1, 1, 1, a);
+}
+
 void gfx_recorte(float x, float y, float w, float h) {
   GFX_OUTRO_INI();
   if (w <= 0.0f || h <= 0.0f) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0);

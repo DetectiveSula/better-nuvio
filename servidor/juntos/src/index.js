@@ -12,12 +12,15 @@
 //   GET /ws?s=<sala>&k=<chave>   celular reconectando
 //   GET /j/<sala><codigo>        pagina do celular (endereco curto: cabe no QR da TV)
 //   GET /saude
+//   /v1/sala*                    login do Nuvio, salas da Familia, bilhete (conta.js)
 //
 // Publicar SO por tools/juntos-publicar.sh. Segredo: SALA_SEGREDO (o mesmo
 // valor no nuvio-recomendacoes), por `wrangler secret put`.
 import { conferir } from "./bilhete.js";
 import { paginaCelular } from "./celular.js";
+import { rotaSala } from "./conta.js";
 export { Sala } from "./sala.js";
+export { Familia } from "./conta.js";
 
 const SEM_CACHE = { "cache-control": "no-store" };
 
@@ -26,6 +29,8 @@ export default {
     const url = new URL(req.url);
     const rota = url.pathname;
     if (rota === "/saude") return Response.json({ ok: 1, t: Date.now() }, { headers: SEM_CACHE });
+    const api = await rotaSala(req, env);
+    if (api) return api;
 
     if (rota === "/ws") {
       if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket")

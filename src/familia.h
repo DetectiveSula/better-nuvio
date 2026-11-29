@@ -59,7 +59,19 @@ typedef struct {
   int  restanteMin;       // in progress only; -1 unknown
   int  estado;            // FAM_EM_CURSO | FAM_VISTO
   long long quandoMs;
+  // Watch Together (juntos.h): o perfil esta tocando AGORA numa sala viva.
+  // Sobrepoe o titulo/episodio da leitura (que pode ter minutos de atraso).
+  int  aoVivo;
+  char sala[40];
 } FamCartao;
+
+// Uma sala viva de outro perfil da conta (GET /v1/sala/familia, juntos.c).
+typedef struct {
+  int  perfil;
+  char sala[40], ep[64], titulo[160];
+} FamAoVivo;
+// Troca a lista inteira (n = 0 limpa). Muda a revisao so quando muda algo.
+void familia_definir_ao_vivo(const FamAoVivo *v, int n);
 
 // ---- pure rules (no I/O) ----------------------------------------------------
 int familia_linha_visivel(int ligado, int ativoInfantil);

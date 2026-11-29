@@ -24,6 +24,8 @@ static int nCartoes, pedido = 1;
 static Uint32 lidoEm, ultimoPasso;
 static int lido;   // lidoEm is meaningful (never encode it in the time itself)
 static unsigned rev;
+static FamAoVivo vivos[FAM_MAX];
+static int nVivos;
 
 void familia_definir_busca(FamBuscar fn, void *u) {
   pthread_mutex_lock(&trava);
@@ -82,7 +84,7 @@ void familia_passo(void) {
     trocou = ativo != atNow;
     if (trocou) {
       if (nCartoes) rev++;
-      nCartoes = 0; nPerfis = 0; ativo = atNow; lido = 0; pedido = 1; ultimoPasso = 0;
+      nCartoes = 0; nPerfis = 0; nVivos = 0; ativo = atNow; lido = 0; pedido = 1; ultimoPasso = 0;
     }
     pthread_mutex_unlock(&trava);
     if (trocou) printf("[familia] profile changed: cards cleared\n"); }
@@ -178,15 +180,74 @@ int familia_atualizar(FamCartao *out, int max) {
   return k;
 }
 
+// WATCH TOGETHER: um perfil com sala viva vira "Watching now" no cartao dele,
+// com o titulo/episodio da sala. Sem cartao ainda (a leitura e de 2 em 2 min),
+// nasce um do retrato do perfil — so se ele e elegivel (partilha, sem PIN...).
+static void aplicarVivo(FamCartao *c, const FamAoVivo *v) {
+  char id[64];
+  int t = 0, e = 0;
+  const char *dp = strchr(v->ep, ':');
+  snprintf(id, sizeof id, "%.*s", dp ? (int)(dp - v->ep) : (int)strlen(v->ep), v->ep);
+  if (dp) sscanf(dp, ":%d:%d", &t, &e);
+  if (strcmp(c->id, id) || c->temporada != t || c->episodio != e) {
+    c->pct = 0; c->restanteMin = -1;
+  }
+  snprintf(c->id, sizeof c->id, "%s", id);
+  snprintf(c->tipo, sizeof c->tipo, "%s", dp ? "series" : "movie");
+  c->temporada = t; c->episodio = e;
+  c->estado = FAM_EM_CURSO;
+  c->aoVivo = 1;
+  snprintf(c->sala, sizeof c->sala, "%s", v->sala);
+}
+static const FamAoVivo *vivoDe(int perfil) {
+  for (int i = 0; i < nVivos; i++) if (vivos[i].perfil == perfil) return &vivos[i];
+  return NULL;
+}
+static int cartaoNovoVivo(const FamAoVivo *v, FamCartao *c) {
+  for (int i = 0; i < nPerfis; i++)
+    if (perfis[i].perfil == v->perfil && aindaElegivel(v->perfil)) {
+      memset(c, 0, sizeof *c);
+      c->perfil = v->perfil;
+      snprintf(c->nome, sizeof c->nome, "%s", perfis[i].nome);
+      snprintf(c->avatar, sizeof c->avatar, "%s", perfis[i].avatar);
+      snprintf(c->cor, sizeof c->cor, "%s", perfis[i].cor);
+      aplicarVivo(c, v);
+      return 1;
+    }
+  return 0;
+}
+
+void familia_definir_ao_vivo(const FamAoVivo *v, int n) {
+  if (n < 0) n = 0;
+  if (n > FAM_MAX) n = FAM_MAX;
+  pthread_mutex_lock(&trava);
+  if (n != nVivos || (n && memcmp(vivos, v, sizeof *v * (size_t)n))) {
+    if (n) memcpy(vivos, v, sizeof *v * (size_t)n);
+    nVivos = n;
+    rev++;
+  }
+  pthread_mutex_unlock(&trava);
+}
+
 // Cache only, never a read: what the Home catalogue cycle uses. Reads happen
 // on the Family thread alone (familia_passo), so a settings change or a Home
 // open costs one read per eligible profile, not one per caller.
 int familia_cartoes(FamCartao *out, int max) {
   int k = 0;
   pthread_mutex_lock(&trava);
-  if (familia_linha_visivel(ligado, ativoInf))
+  if (familia_linha_visivel(ligado, ativoInf)) {
+    // Quem esta ao vivo vem primeiro: e o cartao que tem o que fazer (Join).
+    for (int j = 0; j < nVivos && k < max; j++) {
+      int achou = 0;
+      for (int i = 0; i < nCartoes; i++)
+        if (cartoes[i].perfil == vivos[j].perfil && aindaElegivel(cartoes[i].perfil)) {
+          out[k] = cartoes[i]; aplicarVivo(&out[k], &vivos[j]); k++; achou = 1; break;
+        }
+      if (!achou && cartaoNovoVivo(&vivos[j], &out[k])) k++;
+    }
     for (int i = 0; i < nCartoes && k < max; i++)
-      if (aindaElegivel(cartoes[i].perfil)) out[k++] = cartoes[i];
+      if (aindaElegivel(cartoes[i].perfil) && !vivoDe(cartoes[i].perfil)) out[k++] = cartoes[i];
+  }
   pthread_mutex_unlock(&trava);
   return k;
 }
@@ -196,9 +257,13 @@ int familia_cartao_do_perfil(int perfil, FamCartao *out) {
   pthread_mutex_lock(&trava);
   for (int i = 0; i < nCartoes; i++)
     if (cartoes[i].perfil == perfil && aindaElegivel(perfil)) {
-      if (out) *out = cartoes[i];
+      if (out) { *out = cartoes[i]; if (vivoDe(perfil)) aplicarVivo(out, vivoDe(perfil)); }
       ok = 1; break;
     }
+  if (!ok && vivoDe(perfil)) {
+    FamCartao c;
+    if (cartaoNovoVivo(vivoDe(perfil), &c)) { if (out) *out = c; ok = 1; }
+  }
   pthread_mutex_unlock(&trava);
   return ok;
 }
@@ -220,7 +285,7 @@ void familia_ajuste_mudou(void) {
 
 void familia_esquecer(void) {
   pthread_mutex_lock(&trava);
-  nPerfis = 0; nCartoes = 0; lidoEm = 0; lido = 0; pedido = 1; ultimoPasso = 0; rev++;
+  nPerfis = 0; nCartoes = 0; nVivos = 0; lidoEm = 0; lido = 0; pedido = 1; ultimoPasso = 0; rev++;
   pthread_mutex_unlock(&trava);
 }
 

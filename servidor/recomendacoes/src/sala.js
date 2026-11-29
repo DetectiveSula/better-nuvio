@@ -10,6 +10,13 @@
 //   POST /v1/sala/recusar       {id}
 //   POST /v1/sala/fim           {id} anfitriao: a sala acabou (melhor esforco)
 //   POST /v1/sala/silenciar     {de|"*", sim} "nao receber convites de X"
+//   GET  /v1/sala/familia       salas vivas dos OUTROS perfis da minha conta
+//   POST /v1/sala/vivo          {id} anfitriao: a sala da Familia segue viva (3 min)
+//
+// FAMILIA (dono, 28/11/2026): nao existe "abrir sala". A TV de um perfil que
+// partilha com a Familia abre uma sala sozinha ao dar play; os outros perfis da
+// mesma conta a veem no cartao "Family Watching" (esta lista) e entram por id,
+// sem convite e sem codigo — a conta ja e a prova de que se conhecem.
 //
 // PERFIL INFANTIL (decisao 7): a TV manda `infantil: 1` (corpo, ou ?infantil=1
 // no GET), porque o controle parental mora na TV — a mesma confianca no
@@ -23,6 +30,10 @@ import { assinar, nonce } from "../../juntos/src/bilhete.js";
 import { limparImpressao } from "../../juntos/src/logica.js";
 
 const SALA_TTL = 12 * 3600;        // o mesmo teto do Durable Object
+// Sala da Familia (aberta sozinha pela TV ao dar play): a linha vale 3 min e a
+// TV do anfitriao renova a cada minuto (/v1/sala/vivo). TV desligada, sem rede
+// ou que travou some da lista sozinha, sem esperar as 12 h.
+const SALA_VIVO_S = 180;
 const BILHETE_TV_S = 60;            // uso unico; reconectar pede outro
 const CONVIDADOS_MAX = 10;
 const COD_ALFA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // o de codigo.js
@@ -103,6 +114,7 @@ export async function rotaSala(rota, metodo, env, quem, corpo, url, h, limitar) 
     const controle = corpo?.controle === "anfitriao" ? "anfitriao" : "todos";
     const espera = [10, 20, 60].includes(corpo?.espera) ? corpo.espera : 20;
     const pos = Number.isFinite(corpo?.pos) ? Math.max(0, Math.min(86400, corpo.pos)) : 0;
+    const ttl = corpo?.familia === 1 || corpo?.familia === true ? SALA_VIVO_S : SALA_TTL;
     const id = idNovo();
     let codigo = "";
     for (let i = 0; i < 6 && !codigo; i++) {
@@ -113,7 +125,7 @@ export async function rotaSala(rota, metodo, env, quem, corpo, url, h, limitar) 
     await env.DB.prepare("DELETE FROM sala WHERE codigo = ?").bind(codigo).run();
     await env.DB.prepare("INSERT INTO sala (id, codigo, anfitriao, ep, titulo, poster, imp, controle, infantil, criado, expira) " +
       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, codigo, quem.id, ep, titulo, poster, JSON.stringify(imp), controle, inf ? 1 : 0, t, t + SALA_TTL).run();
+      .bind(id, codigo, quem.id, ep, titulo, poster, JSON.stringify(imp), controle, inf ? 1 : 0, t, t + ttl).run();
     const convidados = await convidar(env, quem, id, Array.isArray(corpo?.convidados) ? corpo.convidados : [], t, limitar);
     const bilhete = await bilheteTv(id, "anfitriao", { cfg: { ep, titulo, poster, imp, controle, espera, pos, codigo,
       ...(inf ? { inf: 1 } : {}) } });
@@ -172,11 +184,13 @@ export async function rotaSala(rota, metodo, env, quem, corpo, url, h, limitar) 
     if (s.infantil && !(await conhecido(env, anf, quem.id))) return erro("infantil", 403);
     const conv = await env.DB.prepare("SELECT estado FROM convite WHERE sala = ? AND para = ?").bind(s.id, quem.id).first();
     let pend = 0;
+    const mesmaConta = contaDe(anf) === contaDe(quem.id);
     if (!conv) {
-      if (!porCodigo) return erro("sem convite", 403);
+      // A mesma conta (Family Watching) entra por id, sem convite.
+      if (!porCodigo && !mesmaConta) return erro("sem convite", 403);
       // Por codigo: amigo (ou a mesma conta) entra direto; estranho espera o
       // anfitriao aceitar, no Durable Object.
-      if (!(await amigos(env, anf, quem.id)) && contaDe(anf) !== contaDe(quem.id)) pend = 1;
+      if (!(await amigos(env, anf, quem.id)) && !mesmaConta) pend = 1;
     }
     await env.DB.prepare("INSERT INTO convite (sala, para, de, criado, estado) VALUES (?, ?, ?, ?, 1) " +
       "ON CONFLICT(sala, para) DO UPDATE SET estado = 1").bind(s.id, quem.id, anf, t).run();
@@ -184,10 +198,34 @@ export async function rotaSala(rota, metodo, env, quem, corpo, url, h, limitar) 
       ...enderecos(env) });
   }
 
+  if (rota === "/v1/sala/familia" && metodo === "GET") {
+    const c = contaDe(quem.id);
+    const r = await env.DB.prepare(
+      "SELECT id, ep, titulo, poster, imp, anfitriao, criado FROM sala " +
+      "WHERE expira > ? AND (anfitriao = ? OR anfitriao GLOB ?) AND anfitriao <> ? ORDER BY criado DESC LIMIT 10")
+      .bind(t, c, c.replace(/[[\]*?]/g, "") + ":*", quem.id).all();
+    const salas = [];
+    for (const x of r.results || []) {
+      if (contaDe(x.anfitriao) !== c) continue;
+      const m = /^nuvio:[^:]+:(\d{1,2})$/.exec(x.anfitriao);
+      salas.push({ id: x.id, ep: x.ep, titulo: x.titulo, poster: x.poster, imp: lerImp(x.imp),
+        perfil: m ? Number(m[1]) : 1, anfitriao: await pessoaPub(env, x.anfitriao), criado: x.criado });
+    }
+    return json({ salas });
+  }
+
   if (rota === "/v1/sala/recusar" && metodo === "POST") {
     await env.DB.prepare("UPDATE convite SET estado = 2 WHERE sala = ? AND para = ? AND estado = 0")
       .bind(String(corpo?.id || ""), quem.id).run();
     return json({ ok: 1 });
+  }
+
+  if (rota === "/v1/sala/vivo" && metodo === "POST") {
+    // So o anfitriao, so sala ainda viva, e nunca alem do teto de 12 h.
+    const r = await env.DB.prepare(
+      "UPDATE sala SET expira = MIN(criado + ?, ? + ?) WHERE id = ? AND anfitriao = ? AND expira > ?")
+      .bind(SALA_TTL, t, SALA_VIVO_S, String(corpo?.id || ""), quem.id, t).run();
+    return r.meta?.changes ? json({ ok: 1 }) : erro("sala desconhecida", 404);
   }
 
   if (rota === "/v1/sala/fim" && metodo === "POST") {

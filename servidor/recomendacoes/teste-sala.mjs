@@ -208,3 +208,49 @@ test("feed: 'assistiram juntos' vira uma linha com os outros; quem tem alcance 0
   assert.deepEqual(nomes, ["Fabi", "Rafa"]);
   assert.ok(!JSON.stringify(f.body).includes("Estranho"), "alcance 0 nao aparece");
 });
+
+test("familia: os outros perfis da conta veem a sala viva e entram por id, sem convite", async (t) => {
+  const { api } = cenario(t);
+  // Conta aaa: o principal (nuvio:aaa, sem cabecalho) e o perfil 3 (X-Nuvio-Perfil: 3).
+  const s = (await api("tok-a", "POST", "/v1/sala", NOVA, 3)).body;
+  const lista = await api("tok-a", "GET", "/v1/sala/familia");
+  assert.equal(lista.status, 200);
+  assert.equal(lista.body.salas.length, 1);
+  assert.equal(lista.body.salas[0].id, s.id);
+  assert.equal(lista.body.salas[0].perfil, 3);
+  assert.equal(lista.body.salas[0].anfitriao.id, "nuvio:aaa:3");
+  assert.ok(!JSON.stringify(lista.body).includes("real-debrid"));
+  // quem abriu nao ve a propria sala; outra conta nao ve nada
+  assert.equal((await api("tok-a", "GET", "/v1/sala/familia", null, 3)).body.salas.length, 0);
+  assert.equal((await api("tok-b", "GET", "/v1/sala/familia")).body.salas.length, 0);
+  const e = await api("tok-a", "POST", "/v1/sala/entrar", { id: s.id });
+  assert.equal(e.status, 200);
+  assert.equal(e.body.pend, 0);
+  assert.equal((await conferir([SEGREDO], e.body.bilhete, agoraS())).papel, "convidado");
+  // outra conta, sem convite, continua barrada por id
+  assert.equal((await api("tok-b", "POST", "/v1/sala/entrar", { id: s.id })).status, 403);
+  // o perfil 1 tambem abre sala e o perfil 3 a ve, com perfil 1
+  const s1 = (await api("tok-a", "POST", "/v1/sala", NOVA)).body;
+  const l3 = (await api("tok-a", "GET", "/v1/sala/familia", null, 3)).body.salas;
+  assert.deepEqual(l3.map((x) => [x.id, x.perfil]), [[s1.id, 1]]);
+});
+
+test("familia: sala aberta com familia:1 vale 3 min e so o anfitriao renova", async (t) => {
+  const { api, sqlite } = cenario(t);
+  const s = (await api("tok-a", "POST", "/v1/sala", { ...NOVA, familia: 1 }, 3)).body;
+  const linha = () => sqlite.prepare("SELECT criado, expira FROM sala WHERE id = ?").get(s.id);
+  assert.ok(linha().expira - linha().criado <= 180, "familia nao fica 12 h");
+  assert.equal((await api("tok-a", "POST", "/v1/sala/vivo", { id: s.id })).status, 404, "outro perfil nao renova");
+  assert.equal((await api("tok-b", "POST", "/v1/sala/vivo", { id: s.id })).status, 404, "outra conta nao renova");
+  sqlite.prepare("UPDATE sala SET expira = expira - 100 WHERE id = ?").run(s.id);
+  assert.equal((await api("tok-a", "POST", "/v1/sala/vivo", { id: s.id }, 3)).status, 200);
+  assert.ok(linha().expira >= agoraS() + 170);
+  // vencida: some da lista da Familia e nao renova mais
+  sqlite.prepare("UPDATE sala SET expira = ? WHERE id = ?").run(agoraS() - 1, s.id);
+  assert.equal((await api("tok-a", "GET", "/v1/sala/familia")).body.salas.length, 0);
+  assert.equal((await api("tok-a", "POST", "/v1/sala/vivo", { id: s.id }, 3)).status, 404);
+  // sem familia: as 12 h de sempre
+  const n = (await api("tok-a", "POST", "/v1/sala", NOVA)).body;
+  const l2 = sqlite.prepare("SELECT criado, expira FROM sala WHERE id = ?").get(n.id);
+  assert.ok(l2.expira - l2.criado > 3600);
+});

@@ -226,6 +226,36 @@ int main(void) {
     unsigned r = familia_revisao(); familia_esquecer();
     assert(familia_revisao() != r && !familia_cartao_do_perfil(2, &um)); }
 
+  /* 7. Watch Together: a profile with a live room is "Watching now" with the
+   *    room's episode, first in the row; a sharing profile with no activity yet
+   *    gets a card from its live room; an ineligible one (PIN) never shows. */
+  { FamCartao c[FAM_MAX], um;
+    FamAoVivo v[3];
+    relogio += 6000; familia_passo(); familia_atualizar(c, FAM_MAX);
+    memset(v, 0, sizeof v);
+    v[0].perfil = 5; snprintf(v[0].sala, sizeof v[0].sala, "s5"); snprintf(v[0].ep, sizeof v[0].ep, "tt0903747:3:4");
+    v[1].perfil = 6; snprintf(v[1].sala, sizeof v[1].sala, "s6"); snprintf(v[1].ep, sizeof v[1].ep, "tt1160419");
+    v[2].perfil = 3; snprintf(v[2].sala, sizeof v[2].sala, "s3"); snprintf(v[2].ep, sizeof v[2].ep, "tt1");
+    unsigned r0 = familia_revisao();
+    familia_definir_ao_vivo(v, 3);
+    assert(familia_revisao() != r0);
+    int n = familia_cartoes(c, FAM_MAX);
+    assert(n == 3);
+    assert(c[0].perfil == 5 && c[0].aoVivo && !strcmp(c[0].sala, "s5") && !strcmp(c[0].id, "tt0903747") &&
+           !strcmp(c[0].tipo, "series") && c[0].temporada == 3 && c[0].episodio == 4 && c[0].estado == FAM_EM_CURSO);
+    assert(c[1].perfil == 6 && c[1].aoVivo && !strcmp(c[1].tipo, "movie") && !strcmp(c[1].nome, "Quiet"));
+    assert(c[2].perfil == 2 && !c[2].aoVivo);
+    assert(familia_cartao_do_perfil(6, &um) && um.aoVivo && !strcmp(um.id, "tt1160419"));
+    assert(familia_cartao_do_perfil(5, &um) && um.aoVivo && um.temporada == 3);
+    assert(!familia_cartao_do_perfil(3, &um));          /* PIN-locked: never */
+    r0 = familia_revisao(); familia_definir_ao_vivo(v, 3);
+    assert(familia_revisao() == r0);                     /* same list: no rebuild */
+    familia_definir_ao_vivo(NULL, 0);
+    n = familia_cartoes(c, FAM_MAX);
+    assert(n == 2);
+    for (int i = 0; i < n; i++) assert(!c[i].aoVivo);
+    assert(!familia_cartao_do_perfil(6, &um)); }
+
   puts("ok Family Watching: off by default, opt-in sharing, PIN/child excluded, child viewer hides row, no reads without transport, throttled refresh, newest first, neutral cards");
   return 0;
 }

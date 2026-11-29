@@ -1552,6 +1552,20 @@ static int bearerSessaoLocal(char *dst, size_t n) {
   return ok;
 }
 
+// WATCH TOGETHER (juntos.c): a FAMILIA e a conta Nuvio, entao as salas falam
+// SEMPRE pela sessao da conta (nunca pelo Trakt, que nao sabe de perfis) e com
+// o perfil ativo no cabecalho. Seguro em qualquer fio: so copias.
+int recomenda_cab_conta(const char **cab, char *aut, size_t na, char *via, size_t nv,
+                        char *perf, size_t np) {
+  if (!bearerSessaoLocal(aut, na)) return 0;
+  snprintf(via, nv, "X-Nuvio-Auth: nuvio");
+  cab[0] = aut; cab[1] = via;
+  cab[2] = perfilCab(perf, np, 1) ? perf : NULL;
+  cab[3] = NULL;
+  return 1;
+}
+const char *recomenda_url_base(void) { return NV_REC_URL; }
+
 static char *recPostar(const char *url, int tempo, const char **cab, const char *corpo, int *status) {
   if (recSessaoFio() && !perfis_sessao_atual(recSessaoFio())) { if (status) *status = 0; return NULL; }
   return rede_postar_st(url, tempo, cab, corpo, status);

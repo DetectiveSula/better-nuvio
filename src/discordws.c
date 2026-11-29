@@ -109,7 +109,7 @@ void dws_fechar(DiscordWs *w) {
 struct DiscordWs {
   pthread_mutex_t trava;
   RedeTls *tls;
-  char host[128], caminho[512];
+  char host[128], caminho[3200];   // Watch Together: o bilhete vai na URL (~1-2 KB)
   atomic_int estado;
   int abandonado;          // dws_fechar chegou com o fio ainda conectando
   int codigo;
@@ -201,7 +201,7 @@ static void liberar(DiscordWs *w) {
 // Aperto de mao HTTP/1.1 -> 101. Roda no fio de conexao.
 static int apertarMao(DiscordWs *w) {
   unsigned char chave[16];
-  char k64[32], pedido[1024];
+  char k64[32], pedido[3600];
   int i, n;
   for (i = 0; i < 16; i++) chave[i] = (unsigned char)aleatorio();
   base64(chave, 16, k64);
@@ -272,7 +272,11 @@ DiscordWs *dws_abrir(const char *url) {
   if (nh == 0 || nh >= sizeof w->host) { w->estado = DWS_CAIU; return w; }
   memcpy(w->host, h, nh);
   w->host[nh] = 0;
-  snprintf(w->caminho, sizeof w->caminho, "%s%s", *barra == '/' ? "" : "/", barra);
+  // Caminho cortado = bilhete cortado = 401 sem explicacao: recusa aqui.
+  if ((size_t)snprintf(w->caminho, sizeof w->caminho, "%s%s", *barra == '/' ? "" : "/", barra) >= sizeof w->caminho) {
+    printf("[discord] ws: url longa demais (%zu)\n", strlen(barra));
+    w->estado = DWS_CAIU; return w;
+  }
   w->estado = DWS_CONECTANDO;
   if (pthread_create(&f, NULL, fioConectar, w) != 0) { w->estado = DWS_CAIU; return w; }
   pthread_detach(f);

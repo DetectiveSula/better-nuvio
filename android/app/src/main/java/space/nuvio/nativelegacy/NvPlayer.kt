@@ -1144,7 +1144,11 @@ object NvPlayer {
             if (pedido != pedidos.get()) return@post
             val p = player ?: return@post
             val r = recursosAtuais ?: return@post
-            val pcm = v != 1f
+            // Once this playback went PCM it STAYS PCM until the next open: going
+            // back to passthrough at 1x is a stop/prepare (a rebuffer), and Watch
+            // Together nudges 1x <-> 1.05x all the time to stay in sync. Only the
+            // first change pays the reload.
+            val pcm = v != 1f || r.velocidadePcm
             if (r.velocidadePcm != pcm) {
                 val pos = p.currentPosition
                 r.velocidadePcm = pcm

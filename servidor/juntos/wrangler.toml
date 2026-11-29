@@ -10,14 +10,24 @@ compatibility_date = "2026-09-01"
 name = "SALA"
 class_name = "Sala"
 
+[[durable_objects.bindings]]
+name = "FAMILIA"
+class_name = "Familia"
+
 [[migrations]]
 tag = "v1-sala"
 new_sqlite_classes = ["Sala"]
+
+# As salas vivas de cada conta (conta.js): o Worker fala sozinho com o login
+# do Nuvio, sem o nuvio-recomendacoes.
+[[migrations]]
+tag = "v2-familia"
+new_sqlite_classes = ["Familia"]
 
 [vars]
 # TVs por sala, anfitriao incluido (decisao 6). Celulares nao contam.
 SALA_MAX = "5"
 
 # Segredos (wrangler secret put, NUNCA aqui):
-#   SALA_SEGREDO          o MESMO valor do nuvio-recomendacoes (assina os bilhetes)
+#   SALA_SEGREDO          assina os bilhetes (o mesmo do nuvio-recomendacoes, se ele existir)
 #   SALA_SEGREDO_ANTIGO   opcional, so durante uma troca de segredo

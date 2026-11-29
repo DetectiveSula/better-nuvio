@@ -179,6 +179,9 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 #include "salto.h"
 #include "seekgesto.h"    // .tpk: seek gesture (owner-tuned values, SEEKG_PADRAO)
 #include "video_seekretry.h"
+#include "juntos.h"       // Watch Together: o relogio da sala manda no play/pausa/seek
+#include "juntos_sync.h"
+#include "juntosui.h"
 // Sem tecla por este tempo, o avanco termina: manda a posicao ao pipeline e
 // retoma. 420 ms e maior que o intervalo de repeticao do controle (que na C9
 // fica perto de 100 ms) e menor que o tempo de reacao de quem soltou de
@@ -299,6 +302,9 @@ static void fonteAcaoInvalidar(void) { if (!++fonteAcaoGeracao) ++fonteAcaoGerac
 #define PLR_PROVA_MIN_S 1.0
 static int   tocando = 1;
 static int   pausaPessoa;   // pausa pedida pela pessoa (player_pausa_pessoa, #302)
+static char  jtEp[64];      // Watch Together: o ep que juntos.c ja conhece
+static int   jtVel;         // velocidade que a SALA pediu e esta valendo (0 = nenhuma)
+static int   jtFonte = -2;  // e a fonte cuja impressao ja foi entregue
 static int retomandoSalto; // seek requested playback; buffering is not user pause
 static CreditosAuto creditosAuto;
 // Uma unica sessao VOD pausada, por no maximo dois minutos. Nao abre conexao
@@ -2662,6 +2668,7 @@ static void lembrarFonte(void) {
 
 static void fecharSessao(int manter, int trocaFonte) {
   imgsub_gl_limpar();
+  if (!trocaFonte) { juntos_player_fechou(); jtEp[0] = 0; jtFonte = -2; }
   atualizarIdentidade();
   int jaRetido = retido;
   if (!jaRetido && !quadroCapturado && ajustes_retomada_morna() && comVideo && !ehCanal()) {
@@ -3905,6 +3912,7 @@ static void alternarTocando(void) {
   tocando = !tocando;
   pausaPessoa = !tocando;
   if (comVideo) video_pausar(!tocando);
+  if (comVideo && !ehCanal()) juntos_local_pausa(!tocando, video_pos());
 }
 
 // --- CANAL AO VIVO: fileira de botoes e dados do OSD proprio ----------------------
@@ -4148,6 +4156,7 @@ static void buscarUsuario(double alvo) {
     if (!xtream_url_limitada(video_url_atual())) seekprobe_iniciar(video_url_atual(), video_cabecalhos());   // #557: own proxies handle Range
   creditosauto_destino(&creditosAuto, alvo);
   video_buscar(alvo);
+  if (!ehCanal()) juntos_local_busca(alvo);
 #ifdef NV_TPK
   vooAtivo = 1; vooAlvo = alvo; vooDesde = SDL_GetTicks(); vooLivreEm = vooRetryEm = 0;
   vooTentativas = 0; vooFalhas = video_busca_falhas(); vooGer = fonteAcaoGeracao;
@@ -4544,6 +4553,9 @@ void player_evento(const SDL_Event *e) {
     // so a barra. Sem isto um soBarra de uma busca antiga, ja apagada, ficava
     // valendo para o BAIXO seguinte.
     soBarra = 0;
+    // WATCH TOGETHER: na sala, CIMA com tudo escondido abre as reacoes (os
+    // controles continuam a um BAIXO, OK ou ESQUERDA/DIREITA).
+    if (k == SDLK_UP && !e->key.repeat && juntos_n_membros() > 1) { juntosui_reacao_abrir(); return; }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
       // O proximo episodio NAO e mais tratado aqui: posplay_evento roda antes
       // de tudo em player_evento e ja consome o OK enquanto o cartao esta no
@@ -4722,12 +4734,65 @@ static void introTmdbTardio(Uint32 agora) {
   }
 }
 
+// WATCH TOGETHER (juntos.h): com uma sala aberta o relogio dela decide o
+// play/pausa/seek desta TV; sem sala, um titulo que comeca a tocar abre uma
+// sozinho (perfil que partilha com a Familia). Canal ao vivo nunca entra.
+static void juntosQuadro(void) {
+  const CatItem *ci;
+  char ep[64];
+  double alvo = 0;
+  int carregando, acao;
+  if (!aberto || !comVideo || ehCanal() || retido) return;
+  ci = item();
+  if (!ci || strncmp(ci->imdb, "tt", 2)) return;
+  if (!strcmp(ci->tipo, "series") && epE > 0) snprintf(ep, sizeof ep, "%s:%d:%d", ci->imdb, epT, epE);
+  else snprintf(ep, sizeof ep, "%s", ci->imdb);
+  if (strcmp(ep, jtEp)) {
+    snprintf(jtEp, sizeof jtEp, "%s", ep);
+    juntos_player_abriu(ep, ci->titulo, ci->poster);
+    jtFonte = -2;
+  }
+  if (stream_atual() != jtFonte && !esperandoFonte) {
+    jtFonte = stream_atual();
+    { const Stream *s = stream_item(jtFonte);
+      if (s) juntos_player_fonte(s->infoHash, s->fileIdx,
+                                 s->tamanhoBytes ? (long long)s->tamanhoBytes : (long long)s->tamanhoMB * 1048576LL,
+                                 s->arquivo, s->altura, s->rotulo); }
+  }
+  carregando = !video_pronto() || video_bufferando_ms() > 800 || esperandoFonte;
+#ifdef NV_TPK
+  carregando = carregando || video_busca_em_voo();
+#endif
+  acao = juntos_player_quadro(video_pos(), video_duracao(), tocando, carregando, 0, &alvo);
+  // Deriva pequena: a sala ajusta a velocidade. So mexe se a pessoa nao
+  // escolheu outra (a atual e 1x ou a que a sala mesma pediu).
+  juntos_player_velocidade_ok(video_velocidade_suportada() && !video_velocidade_bloqueada() &&
+                              (video_velocidade_atual() == VEL_NORMAL || video_velocidade_atual() == jtVel));
+  { int v = juntos_velocidade(), atual = video_velocidade_atual();
+    if (v && video_velocidade_suportada() && !video_velocidade_bloqueada() &&
+        (atual == VEL_NORMAL || atual == jtVel)) {
+      if (v != atual) video_velocidade(v);
+      jtVel = v == VEL_NORMAL ? 0 : v;
+    } else if (!v && jtVel) {
+      if (atual == jtVel) video_velocidade(VEL_NORMAL);
+      jtVel = 0;
+    }
+  }
+  if (acao == JT_NADA) return;
+  juntos_aplicando(1);
+  if (acao == JT_TOCAR) { tocando = 1; pausaPessoa = 0; video_pausar(0); }
+  else if (acao == JT_PAUSAR) { tocando = 0; video_pausar(1); }
+  else if (acao == JT_BUSCAR) buscarUsuario(alvo > 0 ? alvo : 0);
+  juntos_aplicando(0);
+}
+
 void player_atualizar(float dt, Uint32 agora) {
 #ifdef NV_TOUCH_UI
   playerTelaAtualizar();
 #endif
   if (retido) { player_validar_retido(agora); return; }
   if (aberto || mini) atualizarIdentidade();
+  juntosQuadro();
 #ifdef NV_TPK
   // A TV recusou um seek e o arquivo nao tem indice nenhum (mkvfix.h): diz,
   // em vez de o video seguir como se a tecla nao tivesse feito nada.
@@ -6645,7 +6710,7 @@ static void capaReabertura(GfxRect furo, const CatItem *c, Uint32 agora) {
 }
 #endif
 
-void player_desenhar(Uint32 agora) {
+static void desenharPlayer(Uint32 agora) {
   if (!aberto) return;
   const CatItem *c = item();
   // COR VIVA: o titulo que TOCA manda na cor (abrindo, OSD, pausa, pos-play),
@@ -7218,6 +7283,13 @@ void player_desenhar(Uint32 agora) {
    */
   desenharLegendaExterna();
   desenharOsd(agora, a, ac, c);
+}
+
+// Por cima de tudo do player: a sala do Watch Together (rostos, reacoes, a
+// faixa de espera). Sai daqui para valer nos dois retornos de desenharPlayer.
+void player_desenhar(Uint32 agora) {
+  desenharPlayer(agora);
+  if (aberto && !mini && juntos_na_sala()) juntosui_player_desenhar(agora);
 }
 
 // O CORPO DO OSD (barra, titulo, Seekr, botoes, tempo, selos e o botao de

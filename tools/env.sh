@@ -51,6 +51,11 @@ SKR=""
 # builds com isto desligado, entao "esqueci de configurar" tem de ser invisivel
 # e nao um botao que da erro.
 REC=$(valor NUVIO_REC_URL)
+# WATCH TOGETHER (juntos.c): o MESMO Worker do social, mas so as rotas das
+# salas. Separado de NUVIO_REC_URL de proposito: as builds do dono saem SEM o
+# social (amigos, recomendacoes) e com Assistir Juntos ligado. Vazio = cai no
+# NUVIO_REC_URL; os dois vazios = o recurso nao aparece.
+JNT=$(valor NUVIO_JUNTOS_API_URL)
 # Discord Rich Presence (discord.c, #222). Vazio = a linha nos Ajustes diz
 # "indisponivel" e nada fala com o Discord. E so o client id: o app do Discord
 # e Public Client, sem segredo no binario.
@@ -116,6 +121,7 @@ if [ "$1" = "--env-file" ]; then
     printf 'NV_TMDB_API_KEY=%s\n' "$TMD"
     printf 'NV_SEEKR_API_KEY=%s\n' "$SKR"
     printf 'NV_REC_URL=%s\n' "$REC"
+    printf 'NV_JUNTOS_API_URL=%s\n' "$JNT"
     printf 'NV_DISCORD_CLIENT_ID=%s\n' "$DSC"
     printf 'NV_VERSAO=%s\n' "$VER"
   } > "$2"
@@ -123,5 +129,5 @@ if [ "$1" = "--env-file" ]; then
   exit 0
 fi
 
-printf -- '-DNV_SUPABASE_URL=\\"%s\\" -DNV_SUPABASE_ANON_KEY=\\"%s\\" -DNV_TV_LOGIN_BASE=\\"%s\\" -DNV_TRAKT_CLIENT_ID=\\"%s\\" -DNV_TRAKT_CLIENT_SECRET=\\"%s\\" -DNV_SIMKL_CLIENT_ID=\\"%s\\" -DNV_SIMKL_APP=\\"%s\\" -DNV_TMDB_API_KEY=\\"%s\\" -DNV_SEEKR_API_KEY=\\"%s\\" -DNV_REC_URL=\\"%s\\" -DNV_DISCORD_CLIENT_ID=\\"%s\\" -DNV_VERSAO=\\"%s\\"' \
-  "$URL" "$KEY" "$TVB" "$TRK" "$TRS" "$SMK" "$SMA" "$TMD" "$SKR" "$REC" "$DSC" "$VER"
+printf -- '-DNV_SUPABASE_URL=\\"%s\\" -DNV_SUPABASE_ANON_KEY=\\"%s\\" -DNV_TV_LOGIN_BASE=\\"%s\\" -DNV_TRAKT_CLIENT_ID=\\"%s\\" -DNV_TRAKT_CLIENT_SECRET=\\"%s\\" -DNV_SIMKL_CLIENT_ID=\\"%s\\" -DNV_SIMKL_APP=\\"%s\\" -DNV_TMDB_API_KEY=\\"%s\\" -DNV_SEEKR_API_KEY=\\"%s\\" -DNV_REC_URL=\\"%s\\" -DNV_JUNTOS_API_URL=\\"%s\\" -DNV_DISCORD_CLIENT_ID=\\"%s\\" -DNV_VERSAO=\\"%s\\"' \
+  "$URL" "$KEY" "$TVB" "$TRK" "$TRS" "$SMK" "$SMA" "$TMD" "$SKR" "$REC" "$JNT" "$DSC" "$VER"

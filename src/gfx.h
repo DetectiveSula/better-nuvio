@@ -418,6 +418,10 @@ void gfx_recorte(float x, float y, float w, float h);
 // Carga preguiçosa, uma textura de 128x128; gfx_encerrar devolve a textura.
 void gfx_icones_dir(const char *dirArte);
 void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float ca);
+// O mesmo arquivo de icones, mas EM CORES: o RGB do PNG vale (GFX_ARTE), so o
+// alfa `a` multiplica. Para arte colorida de verdade (os emojis do Watch
+// Together, jt_cor_*), nao para glifos que o chamador tinge.
+void gfx_icone_cor(GfxRect r, const char *nome, float a);
 void gfx_sem_recorte(void);
 
 int  gfx_snap_iniciar(int w, int h);

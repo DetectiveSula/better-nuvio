@@ -11,6 +11,11 @@
 #include "layout.h"
 #include "text.h"
 #include "tex_cache.h"
+#include "svdesenho.h"
+#include "juntosui.h"
+#include "idioma.h"
+#include <SDL2/SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +41,6 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
   // every label with their narrower artwork.
   float esc = r.w / familia_estilo_largura(estilo);
   float pad = NV_CW_PAD * esc, largura = r.w - pad * 2;
-  (void)foco;
   if (!ci) return;
   if (!perfil || !familia_cartao_do_perfil(perfil, &c)) memset(&c, 0, sizeof c);
   gfx_veu_base(r, raio, NV_CW_VEU_F, NV_CW_VEU_A);
@@ -64,10 +68,35 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
       txt_desenhar(l, disco.x + (d - l.w) * 0.5f, disco.y + (d - l.h) * 0.5f);
     }
     txt_desenhar(nome, disco.x + d + chipPad, chip.y + (chip.h - nome.h) * 0.5f);
+    // AO VIVO (Watch Together): o anel verde pulsando no rosto, o mesmo sinal
+    // da fileira de amigos (svd_ponto_vivo: so alfa, 2 s por ciclo).
+    if (c.aoVivo) {
+      float p = ajustes_animacoes_reduzidas() ? 1.0f
+              : 0.725f + 0.275f * cosf((float)(SDL_GetTicks() % 2000u) / 2000.0f * 6.2831853f);
+      gfx_anel_fora(disco, 0.5f, 1.5f * esc, 2.5f * esc, SVD_VIVO_R, SVD_VIVO_G, SVD_VIVO_B, p);
+    }
   }
 
   familia_rotulos(c.perfil ? &c : NULL, (long long)time(NULL) * 1000LL,
                   pilula, sizeof pilula, linha, sizeof linha);
+  if (foco > 0.5f) juntosui_cartao_foco(r);   // a ilha do Join ancora aqui
+  if (c.aoVivo) snprintf(pilula, sizeof pilula, "%s", i18n("Assistindo agora"));
+  // EM FOCO E AO VIVO: o Join toma o lugar do selo (mockup 06a, aprovado em
+  // 28/11/2026). OK no cartao abre "Entrar com <nome> / Abrir titulo".
+  if (c.aoVivo && foco > 0.5f) {
+    const char *rot = i18n("Juntar-se");
+    int tinta = ajustes_tinta_foco();
+    TxtLinha t = txt_linha(TXT_HERO_META, rot, tinta, tinta, tinta, 255);
+    float h = 44.0f * esc, ic = 24.0f * esc, w = (float)t.w + ic + 52.0f * esc;
+    GfxRect pr = { r.x + r.w - pad - w + 6.0f * esc, r.y + pad - 4.0f * esc, w, h };
+    gfx_cor((GfxRect){ pr.x - 2, pr.y - 2, pr.w + 4, pr.h + 4 }, 0.5f, 0.07f, 0.07f, 0.08f, 1.0f);
+    if (ajustes_vidro()) gfx_vidro_pilula_cheia(pr, 0.5f, 1.0f, 1.0f);
+    else { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab); gfx_cor(pr, 0.5f, ar, ag, ab, 1.0f); }
+    gfx_icone((GfxRect){ pr.x + 22.0f * esc, pr.y + (h - ic) * 0.5f, ic, ic }, "pl_users",
+              tinta / 255.0f, tinta / 255.0f, tinta / 255.0f, 1.0f);
+    txt_desenhar(t, pr.x + 22.0f * esc + ic + 10.0f * esc, pr.y + (h - t.h) * 0.5f);
+    pilula[0] = 0;
+  }
   // Top right: what kind of activity.
   if (pilula[0] && estilo != 3 && estilo != 5) {
     float bw = badge_largura(pilula);
