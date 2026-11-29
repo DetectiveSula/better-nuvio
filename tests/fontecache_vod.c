@@ -19,6 +19,8 @@ void ondever_pedir(const char *id, int series, long tmdb) {
 }
 
 int dados_gravar_leve(const char *nome, const char *conteudo) { (void)nome; (void)conteudo; return 1; }
+// Item "tmdb:" pergunta o IMDb ao TMDB; os itens daqui sao todos "tt".
+const char *desc_chave_tmdb_reserva(void) { return ""; }
 
 static _Atomic Uint32 relogio = 100000;
 static _Atomic int pedidos;
@@ -53,12 +55,23 @@ char *rede_baixar_st(const char *url, int seconds, const char *const *headers, i
 }
 char *rede_baixar(const char *url, int timeout) {
   (void)timeout;
+  // A sonda do manifesto tambem vai a rede: so metadados, fora da conta.
+  if (strstr(url, "manifest.json"))
+    return strdup("{\"id\":\"fx\",\"resources\":[\"stream\"],\"types\":[\"movie\",\"series\"]}");
   assert(strstr(url, "/stream/") && strstr(url, ".json"));
   atomic_fetch_add(&pedidos, 1);
   if (strstr(url, "erro.invalid")) return NULL;
   if (trocaNaRede == 1) perfil = 2;
   if (trocaNaRede == 2) conta = "conta-b";
   if (trocaNaRede == 3) fontecache_vod_limpar();
+  // A conta aplica a lista do perfil com a busca no ar (troca de perfil).
+  if (trocaNaRede == 4) {
+    AddonRemoto a[2] = {{0}};
+    strcpy(a[0].url, "https://addon.invalid/manifest.json"); strcpy(a[0].nome, "Fixture"); a[0].ativo = 1;
+    strcpy(a[1].url, "https://addon2.invalid/manifest.json"); strcpy(a[1].nome, "Outro"); a[1].ativo = 1;
+    trocaNaRede = 0;
+    addons_definir_lista(a, 2);
+  }
   trocaNaRede = 0;
   return strdup("{\"streams\":[{\"url\":\"https://video.invalid/assinado.mp4\"}]}");
 }
@@ -177,11 +190,26 @@ int main(void) {
   buscarTitulo("tt10:1:1", "series");
   assert(pedidos == antes + 1);
   fontecache_vod_limpar();
-  for (int troca = 1; troca <= 3; troca++) {
+  for (int troca = 1; troca <= 2; troca++) {
     conta = "conta-a"; perfil = 1; trocaNaRede = troca;
     buscarTitulo("tt20", "movie");
     assert(!nLista && bytesCache() == 0 && addons_estado() == ADD_PARADO);
   }
+  // Mesma conta e perfil, so a configuracao mudou no meio: a busca termina com
+  // a lista do inicio e as fontes ficam (o Nuvio oficial tira a lista uma vez
+  // por busca). Antes: ADD_PARADO com 0 fontes, e o Play lia "acabou".
+  conta = "conta-a"; perfil = 1; antes = pedidos; trocaNaRede = 3;
+  buscarTitulo("tt20", "movie");
+  assert(nLista == 2 && pedidos == antes + 1 && addons_estado() == ADD_PRONTO && bytesCache() == 0);
+  puts("config trocada no meio da busca, mesmo perfil: 2 fontes ficam, sem cache, 1 HTTP");
+  fontecache_vod_limpar();
+  // A lista do perfil chega da conta (diferente) no meio da busca: a busca
+  // termina com a lista que tinha; nada e perguntado de novo.
+  antes = pedidos; trocaNaRede = 4;
+  buscarTitulo("tt21:1:3", "series");
+  assert(nLista == 2 && pedidos == antes + 1 && addons_estado() == ADD_PRONTO && bytesCache() == 0);
+  printf("lista do perfil aplicada no meio da busca: %d fontes da lista do inicio, %d HTTP\n", nLista, pedidos - antes);
+  listaAddon(); fontecache_vod_limpar();
   conta = "conta-a"; perfil = 1;
   buscarTitulo("tt30", "movie"); buscarTitulo("tt31", "movie");
   e = escopo();
@@ -242,3 +270,6 @@ int main(void) {
 
 // This fixture simulates account sync; the new owner marks add-on toggles dirty.
 void sync_sujar_addons(const char *url) { (void)url; }
+// addons.c le a declaracao do watchstate no manifesto; nao ha manifesto aqui.
+#include "watchstate.h"
+void ws_decl_ler(const char *corpo, WsDecl *d) { (void)corpo; if (d) memset(d, 0, sizeof *d); }

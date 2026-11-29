@@ -406,6 +406,17 @@ static int escopoAindaAtual(const FontecacheEscopo *e) {
          atual.geracao == e->geracao && !strcmp(atual.conta, e->conta);
 }
 
+// A MESMA PESSOA: sessao, conta e perfil de quando a busca saiu. A lista de
+// addons pode ter mudado no meio — a busca anda com a copia dela
+// (capturarPedidos) e termina com ela, como o Nuvio oficial (StreamScreen
+// ViewModel tira getInstalledAddons().first() uma vez e nao olha de novo).
+static int escopoMesmoDono(const FontecacheEscopo *e) {
+  FontecacheEscopo atual;
+  addons_capturar_escopo(&atual);
+  return nv_perfil_sessao_atual(e->sessao) && atual.sessao == e->sessao &&
+         atual.perfil == e->perfil && !strcmp(atual.conta, e->conta);
+}
+
 static int alvoVod(void) {
   return !strcmp(alvoTipo, "movie") || !strcmp(alvoTipo, "series");
 }
@@ -802,14 +813,22 @@ AddEstado addons_estado(void) {
     fioVivo = 0;
     // O que o fio deixou na fila depois da ultima drenagem.
     progDrenar();
-    if (!escopoAindaAtual(&fioEscopo)) {
-      // Conta/perfil/configuracao mudaram durante a rede. Essa resposta nao
-      // pertence mais a tela, nem pode recriar o cache depois do logout.
+    int listaIgualDoInicio = escopoAindaAtual(&fioEscopo);
+    if (!listaIgualDoInicio && !escopoMesmoDono(&fioEscopo)) {
+      // Conta/perfil mudaram durante a rede. Essa resposta nao pertence mais
+      // a tela, nem pode recriar o cache depois do logout.
       free(resultado); resultado = NULL; nResultado = 0;
       estado = ADD_PARADO;
       if (progPublicou && !pendId[0]) stream_invalidar("account or profile changed during the search");
     } else {
-      if (alvoVod() && resultadoCacheavel)
+      // SO A LISTA DE ADDONS MUDOU (mesma pessoa): a busca termina com a lista
+      // do inicio e as fontes ficam. Antes ela era jogada fora com ADD_PARADO,
+      // o Play lia "nao esta buscando" como "terminou" e dizia "nenhuma fonte"
+      // — a troca de perfil reescreve a lista justo quando se aperta Continuar.
+      // So nao vira cache: o cache e da lista nova.
+      if (!listaIgualDoInicio)
+        printf("[addons] a lista de addons mudou durante a busca: fica o resultado da lista do inicio\n");
+      if (listaIgualDoInicio && alvoVod() && resultadoCacheavel)
         fontecache_vod_guardar(alvoId, alvoTipo, fioBase, &fioEscopo,
                               resultado, nResultado, resultadoQuando);
       // PUBLICADA AOS POUCOS, a lista da tela ja e a inteira: substitui-la
@@ -861,7 +880,7 @@ AddEstado addons_estado(void) {
   }
   // Busca principal ociosa: e a vez do prefetch pendente, se houver.
   if (e != ADD_BUSCANDO && !fioVivo) fontecache_avancar();
-  if (fioVivo && !atomic_load_explicit(&fioTerminou, memory_order_acquire) && escopoAindaAtual(&fioEscopo))
+  if (fioVivo && !atomic_load_explicit(&fioTerminou, memory_order_acquire) && escopoMesmoDono(&fioEscopo))
     return ADD_BUSCANDO;
   return e;
 }
@@ -879,7 +898,7 @@ static void progDrenar(void) {
   progN = 0;
   pthread_mutex_unlock(&progTrava);
   for (q = 0; q < k; q++) {
-    if (!pendId[0] && escopoAindaAtual(&fioEscopo)) {
+    if (!pendId[0] && escopoMesmoDono(&fioEscopo)) {
       if (!progPublicou)
         printf("[addons] primeira resposta em %u ms: %s\n",
                (unsigned)(SDL_GetTicks() - progInicio),
@@ -2527,6 +2546,8 @@ struct ArmFontes {
   pthread_mutex_t trava;
   int feito, n;
   char alt[ARM_COLS + 1][ARM_ALT_TAM];
+  int ttFeito;                 // tmdbParaImdb ja rodou nesta busca
+  char tt[ARM_ALT_TAM];        // o "tt" do item "tmdb:", com :T:E de serie
 };
 
 // 1 = o /stream do addon declara este prefixo; 0 = declara outros; -1 = nao disse.
@@ -2540,36 +2561,100 @@ static int streamAceita(const AddonPedido *a, const char *id) {
   return 0;
 }
 
+// "tmdb:<n>[:T:E]" -> "tt...[:T:E]" pelo /external_ids do TMDB. Item aberto de
+// uma lista da conta (salvos, biblioteca, Continuar) chega com o id do TMDB, e
+// o AIOStreams responde 200 com ZERO fontes a "tmdb:1400336" e 18 a
+// "tt34966140" (o mesmo filme, Focker In-Law, BlueStacks 29/11/2026, perfil 2).
+// O oficial faz o mesmo (MetaDetailsViewModel.resolveMetaLookupId ->
+// tmdbToImdb). Chave crua da reserva: e o que faz a fonte aparecer, nao
+// enriquecimento atras do ajuste "TMDB". Memoria de 16 titulos por execucao.
+static int tmdbParaImdb(const char *id, const char *tipo, char *dst, size_t n) {
+  static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
+  static struct { long num; int serie; char tt[24]; } memo[16];
+  static int memoProx;
+  long num;
+  int serie, k, achou = 0;
+  char tt[24] = "", url[256], *resp;
+  const char *chave, *resto;
+  if (n) dst[0] = 0;
+  if (!id || strncmp(id, "tmdb:", 5) || !tipo || n < 4) return 0;
+  serie = !strcmp(tipo, "series");
+  if (!serie && strcmp(tipo, "movie")) return 0;
+  num = strtol(id + 5, (char **)&resto, 10);
+  if (num <= 0) return 0;
+  pthread_mutex_lock(&trava);
+  for (k = 0; k < 16 && !achou; k++)
+    if (memo[k].num == num && memo[k].serie == serie) { snprintf(tt, sizeof tt, "%s", memo[k].tt); achou = 1; }
+  pthread_mutex_unlock(&trava);
+  if (!achou) {
+    chave = desc_chave_tmdb_reserva();
+    if (!chave || !chave[0]) return 0;
+    snprintf(url, sizeof url, "https://api.themoviedb.org/3/%s/%ld/external_ids?api_key=%s",
+             serie ? "tv" : "movie", num, chave);
+    resp = rede_baixar(url, 8);
+    if (!resp) return 0;   // falha de rede nao vira memoria: tenta na proxima busca
+    if (!js_texto(resp, resp + strlen(resp), "imdb_id", tt, sizeof tt) || strncmp(tt, "tt", 2)) tt[0] = 0;
+    free(resp);
+    pthread_mutex_lock(&trava);
+    memo[memoProx].num = num; memo[memoProx].serie = serie;
+    snprintf(memo[memoProx].tt, sizeof memo[memoProx].tt, "%s", tt);
+    memoProx = (memoProx + 1) % 16;
+    pthread_mutex_unlock(&trava);
+  }
+  if (!tt[0]) return 0;
+  // Serie: o episodio segue igual (":T:E" do TMDB e do IMDb sao a mesma conta).
+  snprintf(dst, n, "%s%s", tt, serie && resto && *resto == ':' ? resto : "");
+  return 1;
+}
+
 // Query each declared mapped namespace once; ARM returns unique alternate IDs.
+// Um item "tmdb:" tambem vai pelo "tt" dele a quem aceita "tt" (ou nao disse).
 static int streamIdsExtras(Consulta *c, const AddonPedido *a, int cobreOriginal,
                            char (*out)[ARM_ALT_TAM]) {
   struct ArmFontes *arm = c->arm;
   int n = 0, k;
-  if (!arm || a->nStreamPref <= 0) return 0;
+  if (!arm) return 0;
 
   // Avoid ARM when the addon accepts only the original namespace.
   { int precisa = 0;
-    if ((!cobreOriginal || !idbase_e_imdb(c->id)) && streamAceita(a, "tt1") == 1) precisa = 1;
-    for (k = 0; k < ARM_COLS && !precisa; k++) {
-      char amostra[32];
-      if (cobreOriginal && !strncmp(c->id, arm_prefixo(k), strlen(arm_prefixo(k)))) continue;
-      snprintf(amostra, sizeof amostra, "%s1", arm_prefixo(k));
-      if (streamAceita(a, amostra) == 1) precisa = 1;
+    if (a->nStreamPref > 0) {
+      if ((!cobreOriginal || !idbase_e_imdb(c->id)) && streamAceita(a, "tt1") == 1) precisa = 1;
+      for (k = 0; k < ARM_COLS && !precisa; k++) {
+        char amostra[32];
+        if (cobreOriginal && !strncmp(c->id, arm_prefixo(k), strlen(arm_prefixo(k)))) continue;
+        snprintf(amostra, sizeof amostra, "%s1", arm_prefixo(k));
+        if (streamAceita(a, amostra) == 1) precisa = 1;
+      }
     }
-    if (!precisa) return 0; }
-  pthread_mutex_lock(&arm->trava);
-  if (!arm->feito) {
-    arm->feito = 1;
-    arm->n = arm_ids_stream(c->id, c->tipo, arm->alt, ARM_COLS + 1);
-    if (arm->n > 0) {
-      printf("[addons] ARM: %d ids do mesmo titulo para as fontes\n", arm->n);
-      fflush(stdout);
+    if (precisa) {
+      pthread_mutex_lock(&arm->trava);
+      if (!arm->feito) {
+        arm->feito = 1;
+        arm->n = arm_ids_stream(c->id, c->tipo, arm->alt, ARM_COLS + 1);
+        if (arm->n > 0) {
+          printf("[addons] ARM: %d ids do mesmo titulo para as fontes\n", arm->n);
+          fflush(stdout);
+        }
+      }
+      pthread_mutex_unlock(&arm->trava);
+      for (k = 0; k < arm->n && n < ARM_COLS + 1; k++) {
+        if (!strcmp(c->id, arm->alt[k]) || streamAceita(a, arm->alt[k]) != 1) continue;
+        snprintf(out[n++], ARM_ALT_TAM, "%s", arm->alt[k]);
+      }
+    } }
+  if (!strncmp(c->id, "tmdb:", 5) && streamAceita(a, "tt1") != 0 && n < ARM_COLS + 1) {
+    int dup = 0;
+    pthread_mutex_lock(&arm->trava);
+    if (!arm->ttFeito) {
+      arm->ttFeito = 1;
+      if (tmdbParaImdb(c->id, c->tipo, arm->tt, sizeof arm->tt)) {
+        printf("[addons] %s: tambem pelo IMDb %s\n", c->id, arm->tt);
+        fflush(stdout);
+      }
     }
-  }
-  pthread_mutex_unlock(&arm->trava);
-  for (k = 0; k < arm->n && n < ARM_COLS + 1; k++) {
-    if (!strcmp(c->id, arm->alt[k]) || streamAceita(a, arm->alt[k]) != 1) continue;
-    snprintf(out[n++], ARM_ALT_TAM, "%s", arm->alt[k]);
+    pthread_mutex_unlock(&arm->trava);
+    for (k = 0; k < n && !dup; k++) dup = !strcmp(out[k], arm->tt);
+    if (arm->tt[0] && !dup) snprintf(out[n++], ARM_ALT_TAM, "%s", arm->tt);
   }
   return n;
 }
@@ -2744,7 +2829,7 @@ static int arrayDeFontesCompleto(const char *corpo);
 static void *fioIdsExtras(void *u) {
   IdsExtras *x = u;
   char url[NV_ADDON_PEDIDO_MAX], idX[3 * IDCANAL_LONGO_MAX + 1];
-  if (x->ac == 1) { x->nExtra = streamIdsExtras(x->c, x->a, 1, x->extra); x->xi = 0; }
+  if (x->ac != 0) { x->nExtra = streamIdsExtras(x->c, x->a, 1, x->extra); x->xi = 0; }
   for (; x->xi < x->nExtra && !consultaCancelada(x->c); x->xi++) {
     char *cx;
     Stream *ax = NULL;
@@ -2835,7 +2920,10 @@ static void *fioFontes(void *u) {
     }
     IdsExtras ex;
     pthread_t exFio;
-    int exVivo = 0, exUsar = ac == 1 || (ac == 0 && nExtra > 1), publicados = 0;
+    int exVivo = 0, publicados = 0;
+    // ac -1 (o addon nao disse que prefixos atende) com item "tmdb:": o id do
+    // item vai como sempre e o "tt" dele vai junto, no fio dos ids a mais.
+    int exUsar = ac == 1 || (ac == 0 && nExtra > 1) || (ac == -1 && vod && !strncmp(c->id, "tmdb:", 5));
     // Id codificado como o Nuvio web (nv_addon_id): "tt123:1:2" sai igual.
     { char longo[IDCANAL_LONGO_MAX + 1];   // apelido de canal longo (idcanal.h)
       if (!nv_addon_id(idUrl, sizeof idUrl, idcanal_longo(primario, longo, sizeof longo)) || !idUrl[0]) {
@@ -3794,7 +3882,8 @@ typedef struct {
 } PedidoBusca;
 static int cancelarBusca(void *u) {
   PedidoBusca *p = u;
-  return !nv_perfil_sessao_atual(p->escopo.sessao) || p->escopo.addons != addons_versao();
+  // A lista de addons mudar nao cancela: a busca anda com a copia dela.
+  return !nv_perfil_sessao_atual(p->escopo.sessao);
 }
 static void *buscar(void *u) {
   Stream *achados = NULL;
@@ -3904,7 +3993,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   // id cru agora mesmo; aqui ele vira o que de fato foi perguntado.
   if (strcmp(id, imdb)) stream_definir_alvo(id);
   if (fioVivo) {
-    if (forcar || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) || strcmp(tipo ? tipo : "movie", alvoTipo)) {
+    if (forcar || !escopoMesmoDono(&fioEscopo) || strcmp(id, alvoId) || strcmp(tipo ? tipo : "movie", alvoTipo)) {
       snprintf(pendId, sizeof pendId, "%s", imdb);
       snprintf(pendTipo, sizeof pendTipo, "%s", tipo ? tipo : "movie");
       pendRenovar = forcar;

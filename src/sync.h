@@ -57,6 +57,8 @@ typedef enum {
 void sync_iniciar(void);
 // Confirmed profile opening: clear live private data, keep durable settings.
 void sync_abrir_sessao(int perfilAnterior);
+// Depois de debrid_abrir_sessao: as chaves de debrid da conta guardadas deste perfil.
+void sync_restaurar_debrid(void);
 
 typedef struct {
   uint64_t sessao;

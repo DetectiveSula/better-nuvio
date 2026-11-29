@@ -26,6 +26,10 @@
 #define CC_COLECOES   "colecoes"
 #define CC_BIBLIOTECA "biblioteca"
 #define CC_VISTOS     "vistos"
+// Chaves de debrid que a conta mandou para o perfil (sync_pull_provider_credentials).
+// Sem esta copia, abrir um perfil apagava a chave da conta ate o fim do ciclo
+// da conta, e o automatico descartava os torrents nesse intervalo.
+#define CC_DEBRID     "debrid-conta"
 
 // Guarda `corpo` (a resposta crua) como a copia desta superficie. 1 se gravou.
 int   contacache_gravar(const char *superficie, int perfil, const char *usuario,

@@ -211,6 +211,39 @@ void debrid_conta_definir(DebridConta *c, const char *servico, const char *k) {
   int q = servico ? idServico(servico) : -1;
   if (c && q >= 0) snprintf(c->chave[q], sizeof c->chave[q], "%s", k ? k : "");
 }
+// Nomes que idServico reconhece, na ordem SRD/STB/SPM/SAD.
+static const char *const nomeConta[SN] = { "realdebrid", "torbox", "premiumize", "alldebrid" };
+int debrid_conta_texto(const DebridConta *c, char *dst, unsigned tam) {
+  unsigned usado = 0;
+  int q, k;
+  if (!c || !dst || tam < 2) return 0;
+  dst[0] = 0;
+  for (q = 0; q < SN; q++) {
+    if (!c->chave[q][0] || strchr(c->chave[q], '\n')) continue;
+    k = snprintf(dst + usado, tam - usado, "%s=%s\n", nomeConta[q], c->chave[q]);
+    if (k < 0 || (unsigned)k >= tam - usado) { memset(dst, 0, tam); return 0; }
+    usado += (unsigned)k;
+  }
+  // Conta sem chave tambem e resposta: a copia vazia apaga uma chave antiga.
+  if (!usado) snprintf(dst, tam, "-\n");
+  return 1;
+}
+void debrid_conta_ler_texto(DebridConta *c, const char *t) {
+  char linha[256];
+  if (!c) return;
+  debrid_conta_iniciar(c);
+  while (t && *t) {
+    const char *fim = strchr(t, '\n');
+    size_t n = fim ? (size_t)(fim - t) : strlen(t);
+    char *eq;
+    if (n < sizeof linha) {
+      memcpy(linha, t, n); linha[n] = 0;
+      if ((eq = strchr(linha, '=')) != NULL) { *eq = 0; debrid_conta_definir(c, linha, eq + 1); }
+    }
+    t = fim ? fim + 1 : NULL;
+  }
+  memset(linha, 0, sizeof linha);
+}
 int debrid_aplicar_chaves_conta(const DebridConta *c, uint64_t sessao) {
   int q;
   if (!c) return 0;
