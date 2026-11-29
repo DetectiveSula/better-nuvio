@@ -555,6 +555,13 @@ int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
 // backgroundVideo primeiro (e o loop que a propria Apple toca atras do titulo
 // e traz o 4K mais vezes), movieClips depois. canvas.shelves NAO: e "mais como
 // este", trailer de OUTRO filme.
+// APPLE TV+ ORIGINALS ARE SUBSCRIPTION STREAMS (owner, 26 Nov 2026: "12 Days
+// of Snoopy" had no trailer). Their backgroundVideo and even their "Trailers"
+// clip point at .../hls/subscription/playlist.m3u8, which only plays with an
+// Apple TV+ entitlement; licensed films use .../hls/playlist.m3u8 and play.
+// A subscription link counts as "no Apple trailer", so Automatic goes straight
+// to YouTube (where Apple posts these trailers) instead of failing on it.
+static int hlsLivre(const char *url) { return url && url[0] && !strstr(url, "/hls/subscription/"); }
 static int hlsDe(const char *id, int serie, char *url, unsigned tam) {
   char u[1100];
   char *corpo;
@@ -568,11 +575,15 @@ static int hlsDe(const char *id, int serie, char *url, unsigned tam) {
   content = data ? strstr(data, "\"content\"") : NULL;
   bg = content ? strstr(content, "\"backgroundVideo\"") : NULL;
   assets = bg ? strstr(bg, "\"assets\"") : NULL;
-  if (assets && js_texto(assets, fim, "hlsUrl", url, tam) && url[0]) ok = 1;
+  if (assets && js_texto(assets, fim, "hlsUrl", url, tam) && hlsLivre(url)) ok = 1;
   if (!ok) {
     pl = data ? strstr(data, "\"playables\"") : NULL;
     if (pl) { const char *mc = strstr(pl, "\"movieClips\"");
-      if (mc && js_texto(mc, fim, "hlsUrl", url, tam) && url[0]) ok = 1; }
+      if (mc && js_texto(mc, fim, "hlsUrl", url, tam) && hlsLivre(url)) ok = 1; }
+  }
+  if (!ok && url && tam) {
+    if (url[0]) printf("[trailer-apple] %s: so stream de assinatura (Apple TV+), sem trailer da Apple\n", id);
+    url[0] = 0;
   }
   free(corpo);
   return ok;
