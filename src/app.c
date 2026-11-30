@@ -3931,6 +3931,7 @@ static void perfilAbrirSessao(int antes) {
   cat_cache_substituido();
   cat_ler_cache(perfilDirArte);
   debrid_abrir_sessao(perfis_sessao_geracao());
+  sync_restaurar_debrid();
   ajustes_provedores_abrir_sessao();
   trocarSalvosDePerfil();
   lst_abrir_sessao();
@@ -6554,11 +6555,14 @@ void app_atualizar(float dt, Uint32 agora) {
         player_definir_tentativa(fonteVODTentativas + 1, VOD_FONTE_MAX_TENTATIVAS);
         (void)pedirProximaFonteVOD(stream_atual());
       }
-      // AS REGRAS DE AUTO-PLAY NAO DEIXARAM NENHUMA (#202: so add-ons
-      // permitidos sem "usar os outros", ou regex exigida que nada casa): a
-      // lista existe, so o automatico nao pode escolher. Como o oficial, abre
-      // a folha de fontes para a pessoa escolher, em vez do erro.
-      else if (!player_id_canal()[0] && stream_regra_bloqueou() && stream_n() > 0) {
+      // A LISTA TEM FONTES, MAS O AUTOMATICO NAO TOCOU NENHUMA: regras de
+      // auto-play (#202), torrents fora do cache, conferencias que falharam.
+      // Como o oficial (StreamScreenViewModel: sem escolha automatica, fica a
+      // lista para escolher), abre a folha de fontes em vez do cartao "nenhuma
+      // fonte" — que mandava a pessoa a Fontes de qualquer jeito. O cartao fica
+      // para a lista vazia e para os filtros que esconderam tudo.
+      else if (!player_id_canal()[0] && stream_n() > 0 && !stream_filtro_bloqueou()) {
+        printf("[fonte] automatico sem escolha com %d fontes na lista: abrindo Fontes\n", stream_n());
         limparFonteVOD();
         folhaParaTocar = 1;
         nomeParaFolha(); stream_folha_abrir();

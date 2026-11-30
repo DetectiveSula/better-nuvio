@@ -1255,6 +1255,35 @@ int main(void) {
   assert(strstr(capt, "[partes] TorBox airlock on (torrent): HTTP 403, error=PLAN_RESTRICTED_FEATURE"));
   OK("corpo do 403 no log, sem a chave");
 
+  // CHAVE DA CONTA AO ABRIR UM PERFIL. debrid_abrir_sessao apaga a chave da
+  // conta e a conta so a devolve no fim do ciclo; a copia em texto (contacache)
+  // a devolve na hora. Sem ela, debrid_ativo()==0 e os torrents saiam da lista.
+  { DebridConta conta, lida; char txt[1024];
+    debrid_aplicar_chaves_locais(NULL);
+    debrid_conta_iniciar(&conta);
+    debrid_conta_definir(&conta, "torbox", K_TB);
+    debrid_conta_definir(&conta, "real-debrid", K_RD);
+    assert(debrid_conta_texto(&conta, txt, sizeof txt));
+    assert(strstr(txt, "torbox=" K_TB "\n") && strstr(txt, "realdebrid=" K_RD "\n"));
+    debrid_abrir_sessao(777);
+    assert(!debrid_ativo());
+    debrid_conta_ler_texto(&lida, txt);
+    assert(!memcmp(&lida, &conta, sizeof conta));
+    assert(!debrid_aplicar_chaves_conta(&lida, 776));   // copia de outra abertura: recusada
+    assert(!debrid_ativo());
+    assert(debrid_aplicar_chaves_conta(&lida, 777));
+    assert(debrid_ativo() && debrid_origem("torbox") == 1);
+    // Conta que tirou a chave: a copia "-" restaura nada, e nao a chave velha.
+    debrid_conta_iniciar(&conta);
+    assert(debrid_conta_texto(&conta, txt, sizeof txt) && !strcmp(txt, "-\n"));
+    debrid_abrir_sessao(778);
+    debrid_conta_ler_texto(&lida, txt);
+    assert(debrid_aplicar_chaves_conta(&lida, 778) && !debrid_ativo());
+    // Texto pequeno demais nao grava meia chave.
+    debrid_conta_definir(&conta, "torbox", K_TB);
+    assert(!debrid_conta_texto(&conta, txt, 12) && !txt[0]);
+    OK("chave de debrid da conta volta da copia ao abrir o perfil"); }
+
   puts("debrid: tudo ok");
   return 0;
 }

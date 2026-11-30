@@ -1868,8 +1868,17 @@ void sync_passo(unsigned agoraMs) {
   if (temDebridRem) {
     // A refused publish keeps the batch. The next cycle of this profile
     // pulls it again; clearing here dropped keys that arrived mid-switch.
-    if (debrid_aplicar_chaves_conta(&debridDoCiclo, sessaoDoCiclo))
+    if (debrid_aplicar_chaves_conta(&debridDoCiclo, sessaoDoCiclo)) {
+      // A copia que sync_restaurar_debrid devolve na proxima abertura deste
+      // perfil, antes de o ciclo da conta chegar ao fim.
+      char txt[sizeof debridDoCiclo.chave + 64];
+      char *anterior = contacache_ler(CC_DEBRID, perfilDoCiclo, usuarioDoCiclo, NULL);
+      if (debrid_conta_texto(&debridDoCiclo, txt, sizeof txt) && (!anterior || strcmp(anterior, txt)))
+        contacache_gravar_geracao(CC_DEBRID, perfilDoCiclo, usuarioDoCiclo, txt, copiaGeracaoDoCiclo);
+      if (anterior) { memset(anterior, 0, strlen(anterior)); free(anterior); }
+      memset(txt, 0, sizeof txt);
       temDebridRem = 0;
+    }
   }
   if (temTmdb)      { desc_tmdb_definir(tmdbKey); ajustes_tmdb_da_conta(tmdbKey); temTmdb = 0; }
   if (temMdb)       { extras_definir_chave(mdbKey); temMdb = 0; }
@@ -2429,6 +2438,24 @@ void sync_abrir_sessao(int antes) {
   c = contacache_ler(CC_COLECOES, perfis_ativo(), sessao_usuario(), NULL);
   if (c) { colfileiras_receber(c); free(c); }
   contapend_aplicar_local();
+}
+
+// As chaves de debrid da CONTA para o perfil que acabou de abrir, da ultima
+// resposta guardada. debrid_abrir_sessao as apaga, e a conta so as devolve no
+// FIM do ciclo (bem depois dos addons): nesse intervalo debrid_ativo() era 0 e
+// os torrents sem url saiam da lista, entao o Continuar logo apos trocar de
+// perfil acabava em "nenhuma fonte". O ciclo da conta sobrescreve como sempre.
+void sync_restaurar_debrid(void) {
+  DebridConta conta;
+  char *c;
+  if (!sessao_logada()) return;
+  c = contacache_ler(CC_DEBRID, perfis_ativo(), sessao_usuario(), NULL);
+  if (!c) return;
+  debrid_conta_ler_texto(&conta, c);
+  if (debrid_aplicar_chaves_conta(&conta, nv_perfil_sessao_ler()))
+    printf("[sync] chaves de debrid da conta restauradas da copia local (perfil %d)\n", perfis_ativo());
+  memset(c, 0, strlen(c)); free(c);
+  memset(&conta, 0, sizeof conta);
 }
 
 int sync_perfil_pronto(void) {

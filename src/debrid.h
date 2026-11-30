@@ -38,6 +38,10 @@ typedef struct { char chave[4][200]; } DebridConta;
 void debrid_conta_iniciar(DebridConta *conta);
 void debrid_conta_definir(DebridConta *conta, const char *servico, const char *chave);
 int  debrid_aplicar_chaves_conta(const DebridConta *conta, uint64_t sessao);
+// Copia em texto das chaves da conta ("servico=chave" por linha; "-" sem
+// nenhuma) para o contacache, e a leitura de volta. Conteudo sensivel: nunca log.
+int  debrid_conta_texto(const DebridConta *conta, char *dst, unsigned tam);
+void debrid_conta_ler_texto(DebridConta *conta, const char *texto);
 void debrid_aplicar_chaves_locais(const DebridConta *conta);
 void debrid_abrir_sessao(uint64_t sessao);
 

@@ -46,6 +46,13 @@ int main(void) {
   esperar("tt0000001");
   if (trailerapple_url("tt0000001")) { printf("FALHOU: sem ano nao devia achar\n"); return 1; }
   printf("ok  sem ano -> nada\n");
+  // Apple TV+ original: only a subscription stream exists (26 Nov 2026), so no
+  // Apple trailer is offered and Automatic moves on to YouTube.
+  trailerapple_pedir("tt0000013", "12 Days of Snoopy", "2026", 0);
+  esperar("tt0000013");
+  if (!trailerapple_respondeu("tt0000013")) { printf("FALHOU: Snoopy sem resposta\n"); return 1; }
+  if (trailerapple_url("tt0000013")) { printf("FALHOU: stream de assinatura aceito como trailer\n"); return 1; }
+  printf("ok  12 Days of Snoopy (Apple TV+) -> nada; segue para o YouTube\n");
   printf("trailerapple: tudo ok\n");
   return 0;
 }
