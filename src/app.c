@@ -5643,7 +5643,9 @@ void app_atualizar(float dt, Uint32 agora) {
   // next catalogue cycle for a fresh read. No network here.
   APP_MARCA("sync_periodico");
   if (!appAdiarTrabalho(agora)) familia_passo();
+  APP_MARCA("familia");
   juntosPasso(agora);
+  APP_MARCA("juntos");
   {
   { static int naHome;
     int ehHome = tela == TELA_HOME;
@@ -5663,7 +5665,7 @@ void app_atualizar(float dt, Uint32 agora) {
 
   // Durante a verificacao nao substituir a lista que os workers consultam.
   // ACRESCENTAR pode (#221): os indices de quem ja estava nao mudam.
-  APP_MARCA("familia/salvos");
+  APP_MARCA("salvos");
   addons_drenar();
   if (aguardandoFonte != 2) addons_estado();
   // A marca "Sua escolha anterior" na folha que abriu antes de o addon da

@@ -136,6 +136,11 @@ static void quadro(SDL_Window *w, Quadro *q, Uint32 agora) {
   corviva_quadro(dt, ajustes_cor_viva(), ajustes_cor_logo(), ajustes_animacoes_reduzidas());
   t1 = SDL_GetPerformanceCounter();
   gfx_novo_quadro();
+  // NV_RECT_AJUSTES=1: list the large rects of one Settings frame in 150
+  // ([qd-rect], gfx.c), to see which layers make the overdraw.
+  { static int nAj;
+    gfx_rastro_grandes = getenv("NV_RECT_AJUSTES") && naAjustes && (++nAj % 150) == 0;
+    if (gfx_rastro_grandes) printf("[qd-rect] --- quadro ajustes\n"); }
   tex_novo_quadro();
   gfx_sem_recorte();
   gfx_ambiente_preparar();
@@ -534,6 +539,8 @@ static void cenario(SDL_Window *w, const char *cen) {
   for (i = 0; i < n; i++) {
     if (i % 8 == 0) tecla(i < n / 2 ? SDLK_DOWN : SDLK_UP);
     quadro(w, &qs[i], t); t += 16;
+    if (getenv("PERF_BMP") && (i == 60 || i == n / 2 + 4)) {
+      char b[800]; snprintf(b, sizeof b, "%s-%s-ajustes%03d.bmp", getenv("PERF_BMP"), cen, i); guardar(b); }
   }
   relatar(cen, "ajustes", qs, n);
   if (getenv("NV_RASTRO")) { gfx_rastro_grandes = 1; quadro(w, NULL, t); t += 16; gfx_rastro_grandes = 0; }

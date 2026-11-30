@@ -227,16 +227,28 @@ static double pct(double *v, int n, double p) {
 /* one simulated frame at 60 fps */
 static double t0;
 static int heroLigado;
+/* Worst main-thread frame, split by phase (PS_FASES=1 prints the top 5). */
+typedef struct { double total, bomb, novo, ahead, des; int fase; double t; } QuadroFases;
+static QuadroFases piores[5];
+static void anotarPior(QuadroFases q) {
+  for (int k = 0; k < 5; k++) if (q.total > piores[k].total) {
+    memmove(&piores[k + 1], &piores[k], sizeof piores[0] * (size_t)(4 - k));
+    piores[k] = q; return;
+  }
+}
 static void quadro(int fase) {
-  double ini = agoraMs();
+  double ini = agoraMs(), m1, m2, m3, m4;
   tex_bombear(3);
+  m1 = agoraMs();
   tex_novo_quadro();
+  m2 = agoraMs();
   { float alvo = foco * ROW_PASSO, antes = scrollY;
     scrollY += (alvo - scrollY) * 0.22f;
     if (fabsf(alvo - scrollY) < 0.3f) scrollY = alvo;
     velY = (scrollY - antes) * 60.0f; }
   homeResidencia();
   homePrecarregarVertical();
+  m3 = agoraMs();
   if (heroLigado) {   /* home.c: focused hero every frame + heroAquecerVizinhos once per focus */
     static int vizDe = -1; char u[160];
     heroUrl(u, foco); (void)tex_obter_hero(u);
@@ -246,9 +258,11 @@ static void quadro(int fase) {
       if (foco + 1 < ROWS) { heroUrl(u, foco + 1); (void)tex_obter_hero_quente(u); }
     }
   }
+  m4 = agoraMs();
   desenhar(fase, ini - t0);
   double fim = agoraMs();
   if (nFrame < 20000) frameMs[nFrame++] = fim - ini;
+  anotarPior((QuadroFases){fim - ini, m1 - ini, m2 - m1, m4 - m2, fim - m4, fase, ini - t0});
   double resto = 16.6 - (fim - ini);
   if (resto > 0) usleep((useconds_t)(resto * 1000));
 }
@@ -355,6 +369,11 @@ int main(int argc, char **argv) {
   }
   printf("[ps] main-thread cache ms/frame p50=%.2f p95=%.2f max=%.2f frames=%d\n",
          pct(frameMs, nFrame, .5), pct(frameMs, nFrame, .95), pct(frameMs, nFrame, 1.0), nFrame);
+  if (getenv("PS_FASES"))
+    for (int k = 0; k < 5 && piores[k].total > 0; k++)
+      printf("[ps] worst frame #%d %.2f ms at %.1f s (%s): upload-pump=%.2f new-frame=%.2f residency+lookahead=%.2f draw-requests=%.2f\n",
+             k + 1, piores[k].total, piores[k].t / 1000.0, nomeFase[piores[k].fase],
+             piores[k].bomb, piores[k].novo, piores[k].ahead, piores[k].des);
   { int it, pe, q; long by, bq; tex_estatisticas(&it, &pe, &by, &q, &bq);
     int w = 0, h = 0;
     for (int i = 0; i < nMax; i++) if (itens[i].estado == PRONTO) { w = itens[i].w; h = itens[i].h; break; }

@@ -982,6 +982,51 @@ static void logAssincrono(void) {
 }
 #endif
 
+
+#ifdef NV_TPK
+// REMOTE LATENCY (.tpk). A key from the .NET host is pushed into the SDL queue
+// at once, but the app only reads it at the start of its next frame turn
+// (tpk.c), so key -> screen follows the frame time. Every 5 s with keys:
+//   wait     key pushed -> read by the frame loop
+//   to-swap  key pushed -> the frame that handled it was handed to swap
+// Both are what a remote press feels like, minus the panel's own scan-out.
+#define ENT_N 256
+static Uint32 entEspera[ENT_N], entTroca[ENT_N];
+static int entNE, entNT;
+static Uint32 entPendente, entJanela;
+static int entCmp(const void *a, const void *b) {
+  Uint32 x = *(const Uint32 *)a, y = *(const Uint32 *)b; return x < y ? -1 : x > y;
+}
+static Uint32 entPct(Uint32 *v, int n, int p) {
+  if (!n) return 0; qsort(v, (size_t)n, sizeof *v, entCmp); return v[(n - 1) * p / 100];
+}
+static void entradaTecla(Uint32 quando) {
+  Uint32 agora = SDL_GetTicks();
+  if (!quando || quando > agora) quando = agora;
+  if (entNE < ENT_N) entEspera[entNE++] = agora - quando;
+  if (!entPendente) entPendente = quando;
+}
+static void entradaTroca(void) {
+  Uint32 agora = SDL_GetTicks();
+  if (entPendente) {
+    if (entNT < ENT_N) entTroca[entNT++] = agora - entPendente;
+    entPendente = 0;
+  }
+  if (!entJanela) entJanela = agora;
+  if (agora - entJanela < 5000u) return;
+  if (entNE) {
+    Uint32 em = 0, tm = 0;
+    for (int k = 0; k < entNE; k++) if (entEspera[k] > em) em = entEspera[k];
+    for (int k = 0; k < entNT; k++) if (entTroca[k] > tm) tm = entTroca[k];
+    printf("[input] keys=%d wait p50=%u p95=%u max=%u ms to-swap p50=%u p95=%u max=%u ms\n",
+           entNE, entPct(entEspera, entNE, 50), entPct(entEspera, entNE, 95), em,
+           entPct(entTroca, entNT, 50), entPct(entTroca, entNT, 95), tm);
+    fflush(stdout);
+  }
+  entNE = entNT = 0; entJanela = agora;
+}
+#endif
+
 int main(int argc, char **argv) {
   // NUMERO COM PONTO, SEMPRE. O host .NET do .tpk poe o processo no locale do
   // idioma da TV, e em alemao/portugues/russo o printf("%.2f") sai "0,50" e o
@@ -1959,6 +2004,9 @@ int main(int argc, char **argv) {
     // Enquanto o detalhe existe ele fica com o teclado inteiro: a home
     // continua desenhada por baixo, mas nao deve reagir ao D-pad.
     while (SDL_PollEvent(&e)) {
+#ifdef NV_TPK
+      if (e.type == SDL_KEYDOWN) entradaTecla(e.key.timestamp);
+#endif
 #if defined(NV_ANDROID) && defined(NV_TOUCH_UI)
       if (android_toque_cancelado(&e)) {
         ponteiro_cancelar_toque();
@@ -2424,6 +2472,9 @@ int main(int argc, char **argv) {
     }
     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro SwapWindow");
     SDL_GL_SwapWindow(win);
+#ifdef NV_TPK
+    entradaTroca();
+#endif
 #ifndef __EMSCRIPTEN__
     { unsigned wait = player_frame_wait(playerUi, SDL_GetTicks() - frameStarted);
       if (wait) SDL_Delay(wait); }

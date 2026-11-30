@@ -285,16 +285,41 @@ static int jtPasso(JbContext *c){
  if(anchor||mudou)jtAnchorGravar(c->owner,c->profile,h,tem);
  return mudou;
 }
+/* PER-FRAME SETTINGS SYNC, BY PART (.tpk). The S90C log (2026-11-26) had
+ * `[sync] passo ... better=100-968 ms` on the UI thread: this function runs
+ * every frame. One line when a call takes 20 ms or more, naming each part
+ * that took 1 ms or more. */
+#ifdef NV_TPK
+static double jbtT0,jbtUlt;static char jbtBuf[256];static size_t jbtN;
+static void jbtMarca(const char *n){double t=ajtAgora(),d=t-jbtUlt;jbtUlt=t;
+ if(d>=1.0&&jbtN+40<sizeof jbtBuf)jbtN+=(size_t)snprintf(jbtBuf+jbtN,sizeof jbtBuf-jbtN," %s=%.1f",n,d);}
+#define JBT(n) jbtMarca(n)
+#else
+#define JBT(n) ((void)0)
+#endif
+static int betterPasso(void);
 int ajustes_better_passo(void){
+#ifdef NV_TPK
+ jbtT0=jbtUlt=ajtAgora();jbtN=0;jbtBuf[0]=0;
+ int r=betterPasso();double tot=ajtAgora()-jbtT0;
+ if(tot>=20.0){printf("[better-tempo] %.1f ms:%s\n",tot,jbtBuf);fflush(stdout);}
+ return r;
+#else
+ return betterPasso();
+#endif
+}
+static int betterPasso(void){
  if(jbApplying||ajBetterFonteTransaction)return 0;
- if(edPerfil){ajustes_better_editor_observar();return 0;}
- ajustes_better_contexto();JbContext *c=jbCurrent;if(!jbCurrentScope(c))return 0;
- fil_home_scope(c->owner,c->profile);
- ajustes_better_observar();BnValue actual[JB_N],remote[JB_N];unsigned char known[JB_N];const char *keys[JB_N];jbKeys(keys);
+ if(edPerfil){ajustes_better_editor_observar();JBT("editor");return 0;}
+ ajustes_better_contexto();JBT("contexto");JbContext *c=jbCurrent;if(!jbCurrentScope(c))return 0;
+ fil_home_scope(c->owner,c->profile);JBT("escopo");
+ ajustes_better_observar();JBT("observar");BnValue actual[JB_N],remote[JB_N];unsigned char known[JB_N];const char *keys[JB_N];jbKeys(keys);
  if(!jbRead(actual))return 0;
+ JBT("ler");
  /* Failed local journalling takes priority over an older remote projection. */
  for(size_t i=0;i<JB_N;i++)if(!jbEqual(actual[i],c->observed[i]))return 0;
  if(!bna_view(c->account,keys,JB_N,remote,known,1))return 0;
+ JBT("conta");
  /* The original bindings (including Home layout) used the saved local value
   * as an unobserved baseline. Settings customised before automatic sync then
   * never uploaded unless edited again. After a successful pull, seed only
@@ -314,18 +339,23 @@ int ajustes_better_passo(void){
  }
  Uint32 now=SDL_GetTicks();if(jbNextApply&&(Sint32)(now-jbNextApply)<0)return 0;jbNextApply=now+250;
  if(c->restoreLocal)memset(known,1,sizeof known);
+ JBT("semente");
  int n=jbApply(remote,known,c->cached),homeChanged=0;jbRead(c->observed);
+ JBT("aplicar");
  BnField *home=calloc(BN_MAX,sizeof *home);size_t nh=0;
  if(home){
   unsigned revision=fil_revisao();
   if((!c->homeSeeded||revision!=c->homeSeedRevision)&&fil_home_baseline(c->owner,c->profile,home,BN_MAX,&nh)&&bna_home_seed(c->account,home,nh)){c->homeSeeded=1;c->homeSeedRevision=revision;}
+  JBT("home-semente");
   if(bna_home_view(c->account,home,BN_MAX,&nh)&&jbCurrentScope(c))homeChanged=fil_home_apply(c->owner,c->profile,home,nh);
+  JBT("home");
  }
  free(home);
  if(n||c->restoreLocal){int restoring=c->restoreLocal;c->restoreLocal=0;
   if(perfilGravarVetor(c->profile,valor))jbAnchor(c->profile,valor,c->observed,1);else c->restoreLocal=restoring;
+  JBT("gravar");
  }
- return n+homeChanged+jtPasso(c);
+ { int j=jtPasso(c);JBT("arquivos");return n+homeChanged+j; }
 }
 void ajustes_better_ciclo(uint64_t session){
  pthread_mutex_lock(&jbLock);JbContext *c=jbCurrent;

@@ -471,6 +471,30 @@ int prog_concluir_local(const char *id, int t, int e) {
   return gravarLocal(id, t, e, dur, dur, 1, 1);
 }
 
+// ONE WRITE PER SYNC, NOT PER ROW (.tpk). The S90C (2026-11-26) logged
+// `[sync] passo 7646 ms: progresso=7643.9` with "164 linhas, 164 aceitas":
+// every accepted row rewrote the whole progress file on flash, on the UI
+// thread, while the profile picker was on screen. Inside a batch the rows
+// only mark the file dirty and prog_lote_fim writes it once.
+static int loteAberto, loteSujo;
+void prog_lote_inicio(void) {
+#ifdef NV_TPK
+  TRANCAR(); loteAberto++; DESTRANCAR();
+#endif
+}
+void prog_lote_fim(void) {
+#ifdef NV_TPK
+  TRANCAR();
+  if (loteAberto > 0 && --loteAberto == 0 && loteSujo) { loteSujo = 0; gravar(); }
+  DESTRANCAR();
+#endif
+}
+// Under TRANCAR.
+static void gravarOuAdiar(void) {
+  if (loteAberto) loteSujo = 1;
+  else gravar();
+}
+
 int prog_aplicar_remoto(const ProgRegistro *rem) {
   ProgRegistro r;
   int i;
@@ -501,7 +525,7 @@ int prog_aplicar_remoto(const ProgRegistro *rem) {
     if (i == nRegs) nRegs++;
   }
   regs[i] = r;
-  gravar();
+  gravarOuAdiar();
   DESTRANCAR();
   return 1;
 }

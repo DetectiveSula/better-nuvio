@@ -376,6 +376,7 @@ int syncprog_aplicar(int *casaram) {
   if (!nv_perfil_sessao_travar(sessao)) return 0;
   pthread_mutex_lock(&caixaTrava);
   if (caixaSessao != sessao || caixaVersao != prog_versao_local()) { nCaixa = 0; caixaCompleta = 0; }
+  prog_lote_inicio();
   if (caixaCompleta) aceitos += prog_reconciliar_snapshot(caixaAntes, nCaixaAntes, caixa, nCaixa);
   for (i = 0; i < nCaixa; i++) {
     // A resposta pertence ao perfil que fez o pedido. A escolha na TV pode
@@ -390,6 +391,7 @@ int syncprog_aplicar(int *casaram) {
         noCatalogo++;
       } }
   }
+  prog_lote_fim();
   if (nCaixa)
     printf("[sync] progresso: %d linhas, %d aceitas, %d no catalogo\n", nCaixa, aceitos, noCatalogo);
   nCaixa = 0; caixaCompleta = 0;
