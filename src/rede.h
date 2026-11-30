@@ -153,6 +153,9 @@ typedef struct {
   int limitado;        // 1 = o teto por requisicao foi atingido
   int cancelado;       // 1 = o cancelamento interrompeu a transferencia
 } RedeMedida;
+// Time to first byte (ms) of this thread's last rede_baixar_bin_medido_controle
+// transfer; 0 when unknown. Filled on the native .tpk only (diagnostics).
+unsigned rede_ultimo_ttfb_ms(void);
 
 typedef struct {
   long max_bytes;             // 0 = sem teto adicional

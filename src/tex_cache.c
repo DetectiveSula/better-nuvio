@@ -80,7 +80,11 @@ typedef struct {
   Uint32 cacheMs;     // leitura/lock do cache antes de baixar
   Uint32 persistMs;   // LG: so enfileirar a gravacao (fila de fundo); Tizen: escrita/rename
   unsigned int netCalls;
+  Uint32 ttfbMs;      // .tpk [art]: first byte of the last image request
+  volatile int *cancelar;  // .tpk: the main thread asks this fetch to stop (redeAgendar)
 } TexFetchTrace;
+// The fetch was given up on request: no fallback URL, no negative cache.
+static int traceCancelado(const TexFetchTrace *t) { return t && t->cancelar && *t->cancelar; }
 // Teto de decodificacao das artes de CARD; a nota que justifica o 640 esta
 // mais abaixo, junto do teto do heroi.
 #ifdef NV_TIZEN3_LITE
@@ -213,6 +217,15 @@ typedef struct {
 #ifdef NV_TEX_POLITICA_TPK
   Uint32 metPedidoEm;  // [tex-stats]: first request of this slot, 0 once ready
   int metRede;         // [tex-stats]: this load went to the network
+  // [art] per-image timeline (ticks): network worker start/end, decode
+  // start/end. Request time is metPedidoEm; upload is timed in publicarEnvio.
+  Uint32 dgRedeIni, dgRedeFim, dgDecIni, dgDecFim;
+  unsigned dgTtfb;
+  unsigned char dgOrigem;   // 0 ?, 1 network, 2 disk (worker), 3 disk-direct, 4 local
+  unsigned char dgTipo;     // 1 on-screen request, 2 lookahead, 3 off-screen passenger
+  unsigned char dgQuente;   // was on screen when a network worker took it
+  short dgLinha;            // home row (tex_residencia_marcar), -1 unknown
+  unsigned long dgHostH;    // host hash: per-host worker cap (redeAgendar)
 #endif
   int fileiraDistancia;
   unsigned long fileiraQuadro;
@@ -741,6 +754,8 @@ static struct {
   long totalPedidosCartaz, totalAcertosCartaz;
 } met;
 static int metPedidoLookahead;
+static void dgQuadro(void);
+static void redeAgendar(void);
 static void metAnelPor(unsigned long *anel, int *idx, unsigned long h) {
   anel[*idx] = h; *idx = (*idx + 1) % MET_ANEL;
 }
@@ -817,6 +832,8 @@ void tex_novo_quadro(void) {
   amostrar();
 #ifdef NV_TEX_POLITICA_TPK
   metQuadro();
+  dgQuadro();
+  redeAgendar();
 #endif
   // Um decode concluido mas nunca mais desenhado nao deve ocupar memoria nem
   // bloquear a arte que entrou na tela. Pedidos PENDENTES sao cancelados pelo
@@ -907,6 +924,371 @@ static int emVoo(void) {
     if (itens[i].estado == PENDENTE || itens[i].estado == DECODIFICADO) n++;
   return n;
 }
+// Most slots that may be in flight at once (see slotLivre).
+static int tetoEmVoo(void) {
+  return ptv_plataforma() == PTV_ANDROID && nMax / 3 > 8 ? 8 : nMax / 3;
+}
+
+#ifdef NV_TEX_POLITICA_TPK
+// ---------------------------------------------------------------- [art] diag
+// ARTWORK TIMELINE (.tpk). Built to find why whole Home rows could stay grey
+// for up to 30 s on the Samsung while other rows had art. Two kinds of line:
+//
+//   [art] one per image, when its first texture is published (or the load is
+//         cancelled/fails): row, kind (vis = asked by an on-screen card,
+//         ahead = lookahead, pass = off-screen passenger, hero, logo), source
+//         (net / disk / direct = decoded straight from the disk index / local),
+//         host, and the stage times in ms: q = request -> network worker
+//         picked it (or -> decode queue for direct), net = fetch, ttfb = first
+//         byte, dq = decode-queue wait, dec = decode, uq = upload-queue wait,
+//         up = GL upload, total = request -> texture.
+//   [art-q] a snapshot of the queues once a second while artwork is moving:
+//         network queue (on-screen / stale / lookahead entries and the oldest
+//         on-screen wait), decode queue, decoded-not-uploaded, slots in flight
+//         against the cap, requests refused because the in-flight cap was full
+//         or no slot could be freed, and every network worker with its host,
+//         how long it has been on that fetch and what it is fetching for.
+//
+// NV_ART_DIAG (debug builds) prints every image and a snapshot every second;
+// release builds only print images slower than NV_ART_DIAG_MS and a snapshot
+// when an on-screen request has waited that long.
+#ifdef NV_ART_DIAG
+#define NV_ART_DIAG_MS 0
+#define NV_ART_Q_MS 1000u
+#else
+#ifndef NV_ART_DIAG_MS
+#define NV_ART_DIAG_MS 2500
+#endif
+#define NV_ART_Q_MS 5000u
+#endif
+// What each network worker is doing. Written by the worker under mtx; read
+// by the snapshot above and by the scheduling below (fioRede*).
+typedef struct {
+  Uint32 desde;          // 0 = idle
+  int idx;               // slot being fetched, -1 for a background disk fetch
+  unsigned long hostH;   // host hash (hostHash), 0 = none
+  char host[40];
+  unsigned char quente;  // 1 on-screen, 2 lookahead, 0 neither (stale/cold), 3 background disk fetch
+  volatile int cancelar; // set by the main thread: give this fetch up (RedeControle.cancelado)
+  int motivo;            // why: FIO_CANCELA_*
+} DgFio;
+#define FIO_CANCELA_LARGA 1    // nobody on screen needs it: drop (stale/lookahead/background)
+#define FIO_CANCELA_ADIA  2    // on-screen but on a slow host over its cap: back to the queue
+static DgFio fioRede[NV_TEX_FIOS_REDE];
+static struct {
+  Uint32 inicio;
+  int recusaTeto, recusaTetoVis, recusaSlot, recusaSlotVis;
+  int cancelFila, cancelDepois, falhas, reprioriza;
+} dg;
+static int dgRecusa;   // why the last slotLivre() said no: 1 in-flight cap, 2 no cold slot
+
+static void dgHost(const char *url, char *out, size_t n) {
+  const char *p = strstr(url, "://"), *e;
+  size_t k;
+  if (!n) return;
+  out[0] = 0;
+  if (!p) { snprintf(out, n, "local"); return; }
+  p += 3;
+  for (e = p; *e && *e != '/' && *e != '?' && *e != ':' && *e != '@'; e++) {}
+  if (*e == '@') { p = e + 1; for (e = p; *e && *e != '/' && *e != '?' && *e != ':'; e++) {} }
+  k = (size_t)(e - p); if (k >= n) k = n - 1;
+  memcpy(out, p, k); out[k] = 0;
+}
+static const char *dgTipoNome(const Item *it, int logo) {
+  if (logo) return "logo";
+  if (ehHero(it)) return "hero";
+  return it->dgTipo == 2 ? "ahead" : it->dgTipo == 3 ? "pass" : "vis";
+}
+static const char *dgOrigemNome(int o) {
+  return o == 1 ? "net" : o == 2 ? "disk" : o == 3 ? "direct" : o == 4 ? "local" : "?";
+}
+static Uint32 dgDif(Uint32 fim, Uint32 ini) { return fim && ini && fim >= ini ? fim - ini : 0; }
+// Under mtx. Called when the first texture of a load is published.
+static void dgPublicado(const Item *it, Uint32 uploadEm, Uint32 agora, int logo) {
+  char host[40];
+  Uint32 ped = it->metPedidoEm, total;
+  if (!ped) return;
+  total = agora - ped;
+  if (total < (Uint32)NV_ART_DIAG_MS) return;
+  dgHost(it->caminho, host, sizeof host);
+  printf("[art] h=%08lx row=%d kind=%s src=%s host=%s total=%u q=%u net=%u ttfb=%u dq=%u dec=%u uq=%u up=%u\n",
+         it->hash, it->dgLinha, dgTipoNome(it, logo), dgOrigemNome(it->dgOrigem), host, total,
+         dgDif(it->dgRedeIni ? it->dgRedeIni : it->dgDecIni, ped),
+         dgDif(it->dgRedeFim, it->dgRedeIni), it->dgTtfb,
+         dgDif(it->dgDecIni, it->dgRedeFim ? it->dgRedeFim : ped),
+         dgDif(it->dgDecFim, it->dgDecIni), dgDif(uploadEm, it->dgDecFim),
+         dgDif(agora, uploadEm));
+}
+// Under mtx. A load given up before it produced a texture.
+static void dgDesistiu(const Item *it, const char *porque) {
+  char host[40];
+  Uint32 ped = it->metPedidoEm, agora = SDL_GetTicks();
+  if (!ped || it->tex) return;
+  if (!strcmp(porque, "fail")) dg.falhas++;
+  else if (it->dgRedeIni) dg.cancelDepois++; else dg.cancelFila++;
+  if (agora - ped < (Uint32)NV_ART_DIAG_MS && strcmp(porque, "fail")) return;
+  dgHost(it->caminho, host, sizeof host);
+  printf("[art] h=%08lx row=%d kind=%s host=%s result=%s after=%u net=%u\n",
+         it->hash, it->dgLinha, dgTipoNome(it, it->urgente == 2), host, porque,
+         agora - ped, dgDif(it->dgRedeFim ? it->dgRedeFim : agora, it->dgRedeIni));
+}
+static int emVoo(void);
+static int tetoEmVoo(void);
+// Called from tex_novo_quadro with mtx held.
+static void dgQuadro(void) {
+  Uint32 agora = SDL_GetTicks();
+  int nFila = 0, filaVis = 0, filaVelho = 0, filaAdiante = 0, nDec = 0, nUpl = 0, ocupados = 0;
+  Uint32 maisVelho = 0;
+  if (!dg.inicio) dg.inicio = agora;
+  if (agora - dg.inicio < NV_ART_Q_MS) return;
+  for (int p = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    const Item *it = &itens[fila[p]];
+    nFila++;
+    if (it->lookahead) filaAdiante++;
+    else if (quente(it)) {
+      filaVis++;
+      if (it->filaRedeEm && agora - it->filaRedeEm > maisVelho) maisVelho = agora - it->filaRedeEm;
+    } else filaVelho++;
+  }
+  for (int p = decIni; p != decFim; p = (p + 1) % MAX_FILA) nDec++;
+  for (int i = 0; i < nMax; i++) if (itens[i].estado == DECODIFICADO && itens[i].sup) nUpl++;
+  for (int k = 0; k < fiosRedeCriados && k < NV_TEX_FIOS_REDE; k++) if (fioRede[k].desde) ocupados++;
+  int ativo = nFila || nDec || nUpl || ocupados || dg.recusaTeto || dg.recusaSlot;
+#ifndef NV_ART_DIAG
+  // Release: only when something on screen has been starved.
+  ativo = ativo && (maisVelho >= (Uint32)NV_ART_DIAG_MS || dg.recusaTetoVis || dg.recusaSlotVis);
+#endif
+  if (ativo) {
+    char ws[NV_TEX_FIOS_REDE * 72 + 1]; int o = 0;
+    ws[0] = 0;
+    for (int k = 0; k < fiosRedeCriados && k < NV_TEX_FIOS_REDE; k++) {
+      const DgFio *f = &fioRede[k];
+      if (k >= fiosRedeAtivos && !f->desde) continue;
+      if (!f->desde) o += snprintf(ws + o, sizeof ws - (size_t)o, " [w%d idle]", k);
+      else o += snprintf(ws + o, sizeof ws - (size_t)o, " [w%d %s %ums %s]", k, f->host,
+                         agora - f->desde,
+                         f->quente == 1 ? "vis" : f->quente == 2 ? "ahead" : f->quente == 3 ? "bg" : "stale");
+      if (o >= (int)sizeof ws) { o = (int)sizeof ws - 1; break; }
+    }
+    printf("[art-q] net-queue=%d (vis=%d stale=%d ahead=%d oldest-vis=%ums) dec-queue=%d upl-ready=%d "
+           "inflight=%d/%d refused cap=%d(vis %d) noslot=%d(vis %d) cancel queued=%d started=%d fail=%d "
+           "reprio=%d workers=%d/%d busy%s\n",
+           nFila, filaVis, filaVelho, filaAdiante, maisVelho, nDec, nUpl, emVoo(), tetoEmVoo(),
+           dg.recusaTeto, dg.recusaTetoVis, dg.recusaSlot, dg.recusaSlotVis,
+           dg.cancelFila, dg.cancelDepois, dg.falhas, dg.reprioriza,
+           ocupados, fiosRedeAtivos, ws);
+    fflush(stdout);
+  }
+  dg.inicio = agora;
+  dg.recusaTeto = dg.recusaTetoVis = dg.recusaSlot = dg.recusaSlotVis = 0;
+  dg.cancelFila = dg.cancelDepois = dg.falhas = dg.reprioriza = 0;
+}
+
+// ------------------------------------------------- network scheduling (.tpk)
+// WHY WHOLE HOME ROWS STAYED GREY (2026-11-30). [art-q] in tests/poster_scroll
+// with two rows on a host that answers in 8 s: all four workers sat on that
+// host, the visible requests of the NEXT rows waited behind them, and the
+// requests of rows already scrolled past stayed queued — they are only
+// cancelled when a worker pops them — so they filled the in-flight cap
+// (inflight=64/64) and every newly visible card was refused a slot
+// (refused cap=1960, all visible), disk-cached ones included. Rows on a fast
+// host stayed grey until the slow fetches timed out, wave after wave.
+// Four rules, all .tpk only:
+//   1. HOST CAP. A host with a fetch running longer than NV_TEX_HOST_LENTO_MS
+//      (or slow/failed in the last NV_TEX_HOST_MEMORIA_MS) holds at most half
+//      the workers; any host at most all but one while another host has
+//      work queued. A single fast host (the usual TMDB home) still uses all.
+//   2. STALE SWEEP. Every frame, queued requests nobody draws any more leave
+//      the queue at once (the background disk fetch remembers them).
+//   3. YIELD. While an on-screen request waits and no worker is free, a fetch
+//      for something not on screen (stale, lookahead, background) running
+//      over NV_TEX_CEDE_MS is cancelled; an on-screen fetch on a slow host
+//      over its cap goes back to the queue.
+//   4. DISK FIRST. An on-screen request whose file is in the disk index gets
+//      a slot even with the in-flight cap full: it never touches the network.
+#define NV_TEX_HOST_LENTO_MS 1500u
+#define NV_TEX_HOST_MEMORIA_MS 20000u
+#define NV_TEX_CEDE_MS 1000u
+#define NV_TEX_ESPERA_VIS_MS 300u
+#define NV_TEX_HOSTS_LENTOS 8
+static struct { unsigned long h; Uint32 ate; } hostLento[NV_TEX_HOSTS_LENTOS];
+static Uint32 ultimoCancelamento;
+#ifdef NV_TEX_FUNDO
+static void fundoGuardar(int idx);
+#endif
+static int pedidoArquivo;
+static void nomeDeCache(const char *url, char *dst, size_t tam);
+
+static unsigned long hostHash(const char *url) {
+  char h[40];
+  dgHost(url, h, sizeof h);
+  return h[0] ? hashCaminho(h) : 0;
+}
+// Under mtx: remember a host as slow for a while (a fetch took long or failed slowly).
+static void hostMarcarLento(unsigned long h) {
+  int k, livre = 0;
+  Uint32 agora = SDL_GetTicks();
+  if (!h) return;
+  for (k = 0; k < NV_TEX_HOSTS_LENTOS; k++) {
+    if (hostLento[k].h == h) { hostLento[k].ate = agora + NV_TEX_HOST_MEMORIA_MS; return; }
+    if ((Sint32)(hostLento[k].ate - hostLento[livre].ate) < 0) livre = k;
+  }
+  hostLento[livre].h = h; hostLento[livre].ate = agora + NV_TEX_HOST_MEMORIA_MS;
+}
+// Under mtx: workers busy on host `h`, and whether that host is slow now.
+static int hostOcupados(unsigned long h, int *lento) {
+  Uint32 agora = SDL_GetTicks();
+  int n = 0;
+  *lento = 0;
+  for (int k = 0; k < NV_TEX_FIOS_REDE; k++)
+    if (fioRede[k].desde && fioRede[k].hostH == h) {
+      n++;
+      if (agora - fioRede[k].desde >= NV_TEX_HOST_LENTO_MS) *lento = 1;
+    }
+  for (int k = 0; !*lento && k < NV_TEX_HOSTS_LENTOS; k++)
+    if (hostLento[k].h == h && (Sint32)(hostLento[k].ate - agora) > 0) *lento = 1;
+  return n;
+}
+static int tetoHostLento(void) { return fiosRedeAtivos > 1 ? fiosRedeAtivos / 2 : 1; }
+// Under mtx: may a worker start a fetch on host `h` now? `outros` = some
+// queued request from another host is also waiting.
+//   slow host:  half the workers while another host waits, else all but one
+//               (one worker stays free for the next row's host);
+//   other host: all but one while another host waits, else all of them.
+static int hostPode(unsigned long h, int outros) {
+  int lento, n, teto, w = fiosRedeAtivos;
+  if (!h) return 1;
+  n = hostOcupados(h, &lento);
+  if (lento) teto = outros ? tetoHostLento() : (w > 1 ? w - 1 : 1);
+  else teto = outros && w > 2 ? w - 1 : w;
+  return n < teto;
+}
+// Under mtx: next network request for a worker, or -1 when everything queued
+// is on hosts at their cap. Same order as tirarFila (logo, full screen,
+// on screen, then arrival); stale entries go out first so the worker drops
+// them without fetching.
+static int tirarFilaRede(void) {
+  int p, achou = -1, nivel = -1;
+  unsigned long primeiro = 0; int doisHosts = 0;
+  for (p = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    unsigned long h = itens[fila[p]].dgHostH;
+    if (!primeiro) primeiro = h; else if (h != primeiro) { doisHosts = 1; break; }
+  }
+  for (p = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    Item *it = &itens[fila[p]];
+    int prioridade;
+    if (it->estado != PENDENTE || it->naFilaDec || pedidoObsoleto(it)) { achou = p; break; }
+    if (!hostPode(it->dgHostH, doisHosts)) continue;
+    prioridade = quente(it) * 3 + it->urgente;
+    if (prioridade > nivel) { achou = p; nivel = prioridade; }
+  }
+  if (achou < 0) return -1;
+  { int idx = fila[achou];
+    while (achou != filaIni) {
+      int ant = (achou - 1 + MAX_FILA) % MAX_FILA;
+      fila[achou] = fila[ant];
+      achou = ant;
+    }
+    filaIni = (filaIni + 1) % MAX_FILA;
+    return idx; }
+}
+// Under mtx: is there anything a worker may take now?
+static int filaRedeElegivel(void) {
+  int doisHosts = 0; unsigned long primeiro = 0;
+  if (filaIni == filaFim) return 0;
+  for (int p = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    unsigned long h = itens[fila[p]].dgHostH;
+    if (!primeiro) primeiro = h; else if (h != primeiro) { doisHosts = 1; break; }
+  }
+  for (int p = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    const Item *it = &itens[fila[p]];
+    if (it->estado != PENDENTE || it->naFilaDec || pedidoObsoleto(it)) return 1;
+    if (hostPode(it->dgHostH, doisHosts)) return 1;
+  }
+  return 0;
+}
+// Called from tex_novo_quadro with mtx held (main thread, once per frame).
+static void redeAgendar(void) {
+  Uint32 agora = SDL_GetTicks();
+  int livres = 0, visEsperando = 0, p, w;
+  unsigned long hostVis[8]; int nHostVis = 0;
+  // 2. Stale sweep: compact the queue without the entries nobody draws.
+  for (p = filaIni, w = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    int idx = fila[p];
+    Item *it = &itens[idx];
+    if (it->estado == PENDENTE && !it->naFilaDec && pedidoObsoleto(it)) {
+      if (it->card && !it->tex) metAnelPor(met.cancelados, &met.cancIdx, it->hash);
+#ifdef NV_TEX_FUNDO
+      fundoGuardar(idx);
+#endif
+      dgDesistiu(it, "cancel");
+      desistir(idx);
+      continue;
+    }
+    fila[w] = idx; w = (w + 1) % MAX_FILA;
+  }
+  filaFim = w;
+  // 3. Yield: only while an on-screen request has waited and no worker is free.
+  for (int k = 0; k < fiosRedeAtivos && k < NV_TEX_FIOS_REDE; k++) if (!fioRede[k].desde) livres++;
+  if (livres) return;
+  for (p = filaIni; p != filaFim; p = (p + 1) % MAX_FILA) {
+    const Item *it = &itens[fila[p]];
+    if (quente(it) && !it->lookahead && it->filaRedeEm && agora - it->filaRedeEm >= NV_TEX_ESPERA_VIS_MS) {
+      visEsperando++;
+      if (nHostVis < 8) hostVis[nHostVis++] = it->dgHostH;
+    }
+  }
+  if (!visEsperando || agora - ultimoCancelamento < 250u) return;
+  { int alvo = -1, alvoPeso = 0;
+    for (int k = 0; k < fiosRedeAtivos && k < NV_TEX_FIOS_REDE; k++) {
+      DgFio *f = &fioRede[k];
+      Uint32 ha = agora - f->desde;
+      int peso = 0;
+      if (!f->desde || f->cancelar || ha < NV_TEX_CEDE_MS) continue;
+      if (f->quente == 3) peso = 4;                                    // background disk fetch
+      else if (f->idx >= 0 && !quente(&itens[f->idx]) && !itens[f->idx].lookahead &&
+               pedidoObsoleto(&itens[f->idx])) peso = 3;               // scrolled away
+      else if (f->idx >= 0 && itens[f->idx].lookahead && !quente(&itens[f->idx])) peso = 2;
+      if (peso > alvoPeso) { alvo = k; alvoPeso = peso; }
+    }
+    if (alvo >= 0) {
+      fioRede[alvo].motivo = FIO_CANCELA_LARGA; fioRede[alvo].cancelar = 1;
+      ultimoCancelamento = agora; dg.reprioriza++;
+      return;
+    }
+    // A slow host holding more workers than its cap while on-screen work for
+    // ANOTHER host waits: the youngest of its fetches goes back to the queue.
+    for (int k = 0; k < fiosRedeAtivos && k < NV_TEX_FIOS_REDE; k++) {
+      DgFio *f = &fioRede[k];
+      int lento, n, outro = 0;
+      if (!f->desde || f->cancelar || f->idx < 0) continue;
+      n = hostOcupados(f->hostH, &lento);
+      if (!lento || n <= tetoHostLento()) continue;
+      for (int j = 0; j < nHostVis; j++) if (hostVis[j] != f->hostH) outro = 1;
+      if (!outro) continue;
+      if (alvo < 0 || f->desde > fioRede[alvo].desde) alvo = k;
+    }
+    if (alvo >= 0) {
+      hostMarcarLento(fioRede[alvo].hostH);
+      fioRede[alvo].motivo = FIO_CANCELA_ADIA; fioRede[alvo].cancelar = 1;
+      ultimoCancelamento = agora; dg.reprioriza++;
+    } }
+}
+// Under mtx: the in-flight cap is full; is this on-screen request's file in
+// the disk index? Then it decodes straight from disk and may pass the cap.
+static int discoTemPedido(const char *caminho, int limite) {
+#ifndef __EMSCRIPTEN__
+  char certo[NV_TEX_URL_MAX], dst[600];
+  int lim = pedidoArquivo > limite ? pedidoArquivo : limite;
+  if (!dirCache[0] || caminhoLocal(caminho)) return 0;
+  nomeDeCache(arte_tamanho_url(caminho, lim, certo, sizeof certo) ? certo : caminho, dst, sizeof dst);
+  return cachearte_nativo_indice_tem(dst);
+#else
+  (void)caminho; (void)limite;
+  return 0;
+#endif
+}
+#endif
 
 static int fileiraFoco;
 void tex_residencia_inicio(int foco) { fileiraFoco = foco; }
@@ -920,6 +1302,9 @@ void tex_residencia_marcar(const char *url, int fileira) {
     if (itens[i].fileiraQuadro != quadroAtual || d < itens[i].fileiraDistancia)
       itens[i].fileiraDistancia = d;
     itens[i].fileiraQuadro = quadroAtual;
+#ifdef NV_TEX_POLITICA_TPK
+    if (itens[i].dgLinha < 0) itens[i].dgLinha = (short)fileira;
+#endif
   }
   SDL_UnlockMutex(mtx);
 }
@@ -932,8 +1317,17 @@ static int residente(const Item *it) {
          distancia(it) <= cachePerfil().fileiras;
 }
 static int despejar(int forcar);
+static int slotLivreSemTeto(void);
 static int slotLivre(void) {
-  if (emVoo() >= (ptv_plataforma() == PTV_ANDROID && nMax / 3 > 8 ? 8 : nMax / 3)) return -1;   // pede de novo no proximo quadro
+#ifdef NV_TEX_POLITICA_TPK
+  dgRecusa = 0;
+  if (emVoo() >= tetoEmVoo()) { dgRecusa = 1; return -1; }   // pede de novo no proximo quadro
+#else
+  if (emVoo() >= tetoEmVoo()) return -1;   // pede de novo no proximo quadro
+#endif
+  return slotLivreSemTeto();
+}
+static int slotLivreSemTeto(void) {
   for (int i = 0; i < nMax; i++) if (itens[i].estado == VAZIO) return i;
   // Slot que ja desistiu vale mais como vaga que um PRONTO em uso: reaproveita
   // antes de despejar arte que esta na tela.
@@ -946,7 +1340,11 @@ static int slotLivre(void) {
     }
   // The picker keeps GLuints from update until draw. A new request must
   // wait for a cold slot rather than invalidate artwork still in use.
+#ifdef NV_TEX_POLITICA_TPK
+  { int d = despejar(0); if (d < 0) dgRecusa = 2; return d; }
+#else
   return despejar(0);
+#endif
 }
 
 // VITIMA LRU ENTRE OS PRONTOS, FRIOS PRIMEIRO. Devolve o slot ja limpo, ou -1.
@@ -2032,14 +2430,19 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
       // Com o STATUS na mao (rede_baixar_bin devolve so NULL): e ele que
       // separa o 404 do titulo sem arte (24 h) da rede que falhou (2 min).
       RedeMedida md;
+      RedeControle ctl = {0, trace ? trace->cancelar : NULL};
       memset(&md, 0, sizeof md);
-      corpo = rede_baixar_bin_medido_controle(url, 8, NULL, NULL, n, &md);
+      corpo = rede_baixar_bin_medido_controle(url, 8, NULL, ctl.cancelado ? &ctl : NULL, n, &md);
+#ifdef NV_TPK
+      if (trace) trace->ttfbMs = rede_ultimo_ttfb_ms();
+#endif
       if (corpo && (md.status < 200 || md.status >= 300)) {
         char seg[120];
         printf("[rede] HTTP %d em %s\n", md.status, rede_url_publica(url, seg, sizeof seg));
         free(corpo); corpo = NULL; *n = 0;
       }
-      if (!corpo && (md.status == 404 || md.status == 410)) negPor(url, NV_NEG_404_S, 1);
+      if (md.cancelado || traceCancelado(trace)) { free(corpo); corpo = NULL; *n = 0; }
+      else if (!corpo && (md.status == 404 || md.status == 410)) negPor(url, NV_NEG_404_S, 1);
       // Prazo estourado (sem resposta, quase o prazo inteiro): o host esta
       // morto AGORA. 30 s, e nao mais: o recuo do item (2/10/60 s) ainda
       // ganha a tentativa de 60 s se a rede voltar.
@@ -2049,7 +2452,11 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
       // conta como ok. Sem recuo, a mesma URL voltava a cada item para sempre.
       else if (!corpo && md.status >= 200 && md.status < 300) negPor(url, NV_NEG_FALHA_S, 0);
 #else
+#ifdef NV_TEX_TEST_REDE_CANCEL
+      corpo = NV_TEX_TEST_REDE_CANCEL(url, 8, n, trace ? trace->cancelar : NULL);
+#else
       corpo = rede_baixar_bin(url, 8, n);
+#endif
 #endif
     }
     if (trace) {
@@ -2057,6 +2464,7 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
       trace->netCalls++;
     } }
   rede_teto = tetoAnterior;
+  if (traceCancelado(trace)) { free(corpo); *n = 0; return NULL; }
   // ESTE RAMO ERA MUDO. Medido numa navegacao da home: 93 "decode falhou" com
   // ZERO "[rede] falha" no log — todas as falhas passavam por aqui, com o curl
   // dizendo sucesso e um corpo curto demais para ser imagem. Sem a linha nao
@@ -2265,7 +2673,7 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
   // METAHUB FORA DO AR NAO E CARD CINZA: a mesma imagem existe no TMDB pelo id
   // do IMDb. So depois de a original falhar, e gravada sob a URL original —
   // para o resto do app e como se o metahub tivesse respondido.
-  if (!corpo) {
+  if (!corpo && !traceCancelado(trace)) {
     char alt[400];
     if (resolverReserva(url, alt, sizeof alt, trace)) corpo = baixarImagem(alt, &n, trace);
   }
@@ -2435,7 +2843,7 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
     if (!gravacaoPendente(dst, &corpo, &n)) {
       if (foiRede) *foiRede = 1;
       corpo = (unsigned char *)baixarImagem(url, &n, trace);
-      if (!corpo) {
+      if (!corpo && !traceCancelado(trace)) {
         char alt[400];
         if (resolverReserva(url, alt, sizeof alt, trace))
           corpo = (unsigned char *)baixarImagem(alt, &n, trace);
@@ -2531,7 +2939,8 @@ static void fundoBaixar(int meu, const char *url) {
     return;
   }
   SDL_LockMutex(mtx); snprintf(fundoEmVoo[meu], sizeof fundoEmVoo[meu], "%s", dst); SDL_UnlockMutex(mtx);
-  b = (unsigned char *)baixarImagem(url, &n, NULL);
+  { TexFetchTrace t = {0, 0, 0, 0, 0, 0, &fioRede[meu].cancelar};
+    b = (unsigned char *)baixarImagem(url, &n, &t); }
   if (b && n > 512 &&
       ((b[0] == 0xFF && b[1] == 0xD8) || (b[0] == 0x89 && b[1] == 0x50) ||
        (n >= 12 && !memcmp(b, "RIFF", 4) && !memcmp(b + 8, "WEBP", 4)))) {
@@ -2567,22 +2976,35 @@ static int threadRede(void *arg) {
     int urgente = 0;
     SDL_LockMutex(mtx);
 #ifdef NV_TEX_FUNDO
-    while (rodando && (filaIni == filaFim || meu >= fiosRedeAtivos) && !fundoPode(meu))
+    // .tpk: "something to take" also means a host below its cap (redeAgendar).
+    while (rodando && (!filaRedeElegivel() || meu >= fiosRedeAtivos) && !fundoPode(meu))
       SDL_CondWaitTimeout(cond, mtx, 250);
     if (rodando && filaIni == filaFim && fundoPode(meu)) {
       char u[NV_TEX_URL_MAX];
       snprintf(u, sizeof u, "%s", fundoUrl[--fundoN]);
       fundoAtivos++;
+      fioRede[meu].desde = SDL_GetTicks() | 1u; fioRede[meu].quente = 3;
+      fioRede[meu].idx = -1; fioRede[meu].hostH = hostHash(u);
+      fioRede[meu].cancelar = 0; fioRede[meu].motivo = 0;
+      dgHost(u, fioRede[meu].host, sizeof fioRede[meu].host);
       SDL_UnlockMutex(mtx);
       fundoBaixar(meu, u);
-      SDL_LockMutex(mtx); fundoAtivos--; SDL_UnlockMutex(mtx);
+      SDL_LockMutex(mtx);
+      fundoAtivos--; fioRede[meu].desde = 0; fioRede[meu].cancelar = 0;
+      SDL_CondBroadcast(cond);
+      SDL_UnlockMutex(mtx);
       continue;
     }
 #else
     while (rodando && (filaIni == filaFim || meu >= fiosRedeAtivos)) SDL_CondWait(cond, mtx);
 #endif
     if (!rodando) { SDL_UnlockMutex(mtx); return 0; }
+#ifdef NV_TEX_POLITICA_TPK
+    idx = tirarFilaRede();
+    if (idx < 0) { SDL_UnlockMutex(mtx); continue; }
+#else
     idx = tirarFila(fila, &filaIni, filaFim);
+#endif
     if (itens[idx].naFilaDec || itens[idx].estado != PENDENTE || pedidoObsoleto(&itens[idx])) {
       if (!itens[idx].naFilaDec && itens[idx].estado == PENDENTE) {
 #ifdef NV_TEX_POLITICA_TPK
@@ -2590,6 +3012,9 @@ static int threadRede(void *arg) {
 #endif
 #ifdef NV_TEX_FUNDO
         fundoGuardar(idx);
+#endif
+#ifdef NV_TEX_POLITICA_TPK
+        dgDesistiu(&itens[idx], "cancel");
 #endif
         desistir(idx);
       }
@@ -2601,6 +3026,14 @@ static int threadRede(void *arg) {
     filaEm = itens[idx].filaRedeEm;
     itens[idx].filaRedeEm = 0;
     urgente = itens[idx].urgente;
+#ifdef NV_TEX_POLITICA_TPK
+    itens[idx].dgRedeIni = SDL_GetTicks() | 1u;
+    itens[idx].dgQuente = quente(&itens[idx]) ? 1 : itens[idx].lookahead ? 2 : 0;
+    fioRede[meu].desde = itens[idx].dgRedeIni; fioRede[meu].quente = itens[idx].dgQuente;
+    fioRede[meu].idx = idx; fioRede[meu].hostH = itens[idx].dgHostH;
+    fioRede[meu].cancelar = 0; fioRede[meu].motivo = 0;
+    dgHost(caminho, fioRede[meu].host, sizeof fioRede[meu].host);
+#endif
     SDL_UnlockMutex(mtx);
 
     if (filaEm) {
@@ -2620,6 +3053,9 @@ static int threadRede(void *arg) {
 #ifdef NV_TEX_FUNDO
         fundoGuardar(idx);
 #endif
+#ifdef NV_TEX_POLITICA_TPK
+        dgDesistiu(&itens[idx], "cancel");
+#endif
         desistir(idx);
       }
       SDL_UnlockMutex(mtx);
@@ -2630,10 +3066,50 @@ static int threadRede(void *arg) {
     int metFoiRede = 0;
     { Uint32 redeEm = SDL_GetTicks();
       int foiRede = 0;
-      TexFetchTrace trace = {0, 0, 0, 0, 0};
+      TexFetchTrace trace = {0, 0, 0, 0, 0, 0, NULL};
+#ifdef NV_TEX_POLITICA_TPK
+      trace.cancelar = &fioRede[meu].cancelar;
+#endif
       int baixou = baixarParaItem(idx, caminho, local, sizeof local, &foiRede, &trace);
       Uint32 redeMs = SDL_GetTicks() - redeEm;
       metFoiRede = foiRede && baixou > 0;
+#ifdef NV_TEX_POLITICA_TPK
+      { int cancelado, motivo, mesmo;
+        SDL_LockMutex(mtx);
+        cancelado = fioRede[meu].cancelar; motivo = fioRede[meu].motivo;
+        if (foiRede && !cancelado && (redeMs >= 2u * NV_TEX_HOST_LENTO_MS ||
+                                     (!baixou && redeMs >= NV_TEX_HOST_LENTO_MS)))
+          hostMarcarLento(fioRede[meu].hostH);
+        fioRede[meu].desde = 0; fioRede[meu].cancelar = 0; fioRede[meu].idx = -1;
+        SDL_CondBroadcast(cond);   // a host below its cap again: wake a waiting worker
+        mesmo = itens[idx].estado == PENDENTE && !strcmp(itens[idx].caminho, caminho);
+        if (mesmo) {
+          itens[idx].dgRedeFim = SDL_GetTicks() | 1u;
+          itens[idx].dgOrigem = foiRede ? 1 : 2;
+          itens[idx].dgTtfb = trace.ttfbMs;
+        }
+        // CANCELLED BY redeAgendar: never a failure (no back-off, no FALHOU).
+        if (cancelado && baixou == 0 && mesmo) {
+          int prox = (filaFim + 1) % MAX_FILA;
+          if (motivo == FIO_CANCELA_ADIA && !pedidoObsoleto(&itens[idx]) && prox != filaIni) {
+            fila[filaFim] = idx; filaFim = prox;      // back in line, behind its host's cap
+            itens[idx].filaRedeEm = SDL_GetTicks();
+            itens[idx].dgRedeIni = itens[idx].dgRedeFim = 0;
+          } else {
+            if (pedidoObsoleto(&itens[idx])) {
+              if (itens[idx].card && !itens[idx].tex) metAnelPor(met.cancelados, &met.cancIdx, itens[idx].hash);
+#ifdef NV_TEX_FUNDO
+              fundoGuardar(idx);
+#endif
+            }
+            dgDesistiu(&itens[idx], "cancel");
+            desistir(idx);
+          }
+          SDL_UnlockMutex(mtx);
+          continue;
+        }
+        SDL_UnlockMutex(mtx); }
+#endif
       if (urgente == 2) logoOrigem(caminho, foiRede ? "rede" : "disco", redeMs);
       if (!baixou || urgente == 2 || redeMs >= NV_TEX_TRACE_MS)
         printf("[tex-trace] fetch hash=%08lx phase=%s total_ms=%u net_ms=%u resolve_ms=%u cache_ms=%u persist_ms=%u image_requests=%u ok=%d urgente=%d\n",
@@ -2656,6 +3132,9 @@ static int threadRede(void *arg) {
       // Promocao que nao baixou: a textura pequena continua valendo. Marcar
       // FALHOU aqui apagaria da tela uma arte que existe.
       if (itens[idx].tex) { desistir(idx); SDL_UnlockMutex(mtx); continue; }
+#ifdef NV_TEX_POLITICA_TPK
+      dgDesistiu(&itens[idx], "fail");
+#endif
       itens[idx].estado = FALHOU;
       itens[idx].urgente = 0;
       itens[idx].falhas++;
@@ -3157,6 +3636,9 @@ static int threadDecode(void *arg) {
     int logoPedido = itens[idx].urgente == 2;
     filaEm = itens[idx].filaDecEm;
     itens[idx].filaDecEm = 0;
+#ifdef NV_TEX_POLITICA_TPK
+    itens[idx].dgDecIni = SDL_GetTicks();
+#endif
     localDireto = itens[idx].localDireto;
     int limTam = localDireto ? 0 : itens[idx].limiteTamanho;
     // OS BYTES SAEM DO ITEM AQUI, sob o mutex, e passam a ser deste fio.
@@ -3515,6 +3997,7 @@ static int threadDecode(void *arg) {
         itens[idx].estado = DECODIFICADO;
         itens[idx].filaUploadEm = SDL_GetTicks();
 #ifdef NV_TEX_POLITICA_TPK
+        itens[idx].dgDecFim = itens[idx].filaUploadEm;
         met.decodes++;
 #endif
         // O QUE SAIU, e nao o que foi pedido: e este par que a promocao le.
@@ -4105,6 +4588,9 @@ static int discoDireto(int idx) {
     itens[idx].limiteTamanho = usar ? lim : 0; }
   if (!enfileirarDecodeSemEspera(idx)) return 0;
   tex_disco_direto++;
+#ifdef NV_TEX_POLITICA_TPK
+  itens[idx].dgOrigem = 3;
+#endif
   if (itens[idx].urgente == 2) logoOrigem(itens[idx].caminho, "disco-direto", 0);
   return 1;
 #else
@@ -4356,6 +4842,15 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     if (pedidoPalco && itens[i].w > limite) saida = 0;
   } else {
     int novo = slotLivre();
+#ifdef NV_TEX_POLITICA_TPK
+    // DISK FIRST (redeAgendar, rule 4): an on-screen poster already on disk
+    // does not wait for network slots. Bounded so slots never run out.
+    if (novo < 0 && dgRecusa == 1 && !metPedidoLookahead && !pedidoFora &&
+        emVoo() < tetoEmVoo() + nMax / 6 && discoTemPedido(caminho, limite)) {
+      novo = slotLivreSemTeto();
+      if (novo < 0) dgRecusa = 2;
+    }
+#endif
     if (novo >= 0) {
       // Slot novo nao herda bytes de ninguem (ver desistir): o que estiver
       // em `bruto` e de outro caminho e o decode o preferiria ao arquivo.
@@ -4376,6 +4871,13 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
 #ifdef NV_TEX_POLITICA_TPK
       itens[novo].metPedidoEm = SDL_GetTicks() | 1u;
       itens[novo].metRede = 0;
+      itens[novo].dgRedeIni = itens[novo].dgRedeFim = 0;
+      itens[novo].dgDecIni = itens[novo].dgDecFim = 0;
+      itens[novo].dgTtfb = 0; itens[novo].dgQuente = 0;
+      itens[novo].dgOrigem = caminhoLocal(caminho) ? 4 : 0;
+      itens[novo].dgTipo = metPedidoLookahead ? 2 : (passageiro || pedidoFora == 3) ? 3 : 1;
+      itens[novo].dgLinha = -1;
+      itens[novo].dgHostH = hostHash(caminho);
       if (itens[novo].card && !metPedidoLookahead) {
         if (metAnelTirar(met.despejados, h)) met.recargas++;
         if (metAnelTirar(met.cancelados, h)) met.reinicios++;
@@ -4400,6 +4902,13 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
         else { itens[novo].estado = VAZIO; itens[novo].caminho[0] = 0; } // fila cheia
       }
     }
+#ifdef NV_TEX_POLITICA_TPK
+    else {
+      int vis = !metPedidoLookahead && !pedidoFora;
+      if (dgRecusa == 1) { dg.recusaTeto++; if (vis) dg.recusaTetoVis++; }
+      else { dg.recusaSlot++; if (vis) dg.recusaSlotVis++; }
+    }
+#endif
   }
   if (!saida) tex_n_falta++;
 #ifdef NV_TEX_POLITICA_TPK
@@ -4977,6 +5486,7 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
   itens[alvo].urgente = 0;
   itens[alvo].falhas = 0;
 #ifdef NV_TEX_POLITICA_TPK
+  dgPublicado(&itens[alvo], uploadEm, SDL_GetTicks(), logoPedido);
   met.envios++;
   if (itens[alvo].metPedidoEm && itens[alvo].card) {
     Uint32 ms = SDL_GetTicks() - itens[alvo].metPedidoEm;
@@ -5097,11 +5607,23 @@ int tex_bombear(int max_por_quadro) {
     char uploadPath[512] = "";
     // Defer queued work if a network/decode worker holds the cache lock.
     if (SDL_TryLockMutex(mtx) != 0) break;
+#ifdef NV_TEX_POLITICA_TPK
+    // .tpk: on-screen art before lookahead/off-screen art of the same level.
+    { int chave = -1;
+      for (int i = 0; i < nMax; i++) {
+        int k;
+        if (blocked[i] || itens[i].estado != DECODIFICADO || !itens[i].sup) continue;
+        k = itens[i].urgente * 2 + quente(&itens[i]);
+        if (k > chave) { alvo = i; chave = k; nivel = itens[i].urgente; }
+        if (itens[i].urgente >= 2) break;
+      } }
+#else
     for (int i = 0; i < nMax; i++)
       if (!blocked[i] && itens[i].estado == DECODIFICADO && itens[i].sup && itens[i].urgente > nivel) {
         alvo = i; nivel = itens[i].urgente;
         if (nivel >= 2) break;
       }
+#endif
     if (alvo >= 0) {
       SDL_Surface *s = itens[alvo].sup;
       classe = (long)s->w * s->h * 4 > 1024L * 1024 ? 2 : nivel == 2 ? 1 : 0;
