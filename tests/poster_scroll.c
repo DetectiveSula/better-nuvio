@@ -26,6 +26,10 @@
 static PtvPlataforma testPlatform = PTV_TPK;
 #define ptv_plataforma() testPlatform
 #define rede_baixar_bin redeTeste
+/* The fake network honours the cancel flag the .tpk scheduler raises
+ * (redeAgendar), like rede.c's progress callback does on the TV. */
+char *redeTesteCancel(const char *url, int timeout, long *n, volatile int *cancel);
+#define NV_TEX_TEST_REDE_CANCEL redeTesteCancel
 /* tex_cache.c declares the hook as `extern void NV_TEX_TEST_AFTER_POP(void);`
  * and calls `NV_TEX_TEST_AFTER_POP();` in threadDecode. Pasting the argument
  * turns the first into a plain declaration and the second into a call that
@@ -54,19 +58,45 @@ static volatile int downloads;
 static int dlPorUrl[ROWS][COLS];
 static pthread_mutex_t dlMtx = PTHREAD_MUTEX_INITIALIZER;
 
+/* PS_SLOW_ROWS="1,4": those rows' posters come from a slow host
+ * (slow.example) that takes PS_SLOW_MS (default 8000) per request, and with
+ * PS_SLOW_FAIL=1 then fails (a timeout). Every other row is the normal host. */
+static int linhaLenta(int r) {
+  const char *e = getenv("PS_SLOW_ROWS");
+  if (!e) return 0;
+  for (const char *p = e; *p; ) {
+    char *fim; long v = strtol(p, &fim, 10);
+    if (fim == p) break;
+    if (v == r) return 1;
+    p = *fim ? fim + 1 : fim;
+  }
+  return 0;
+}
 static int urlRC(const char *url, int *r, int *c) {
   const char *p = strstr(url, "/r");
   return p && sscanf(p, "/r%d_c%d", r, c) == 2;
 }
-char *redeTeste(const char *url, int timeout, long *n) {
+static int dormir(int ms, volatile int *cancel) {
+  for (; ms > 0; ms -= 10) {
+    if (cancel && *cancel) return 1;
+    usleep((useconds_t)(ms < 10 ? ms : 10) * 1000);
+  }
+  return cancel && *cancel;
+}
+static volatile int cancelados;
+char *redeTesteCancel(const char *url, int timeout, long *n, volatile int *cancel) {
   int r = 0, c = 0;
   unsigned h = 2166136261u;
   (void)timeout;
   for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
   /* 300..1500 ms, skewed low: median ~650 ms. */
-  if (!getenv("PS_PREWARM")) {
+  if (strstr(url, "://slow.example/")) {
+    int ms = getenv("PS_SLOW_MS") ? atoi(getenv("PS_SLOW_MS")) : 8000;
+    if (dormir(ms, cancel)) { __sync_fetch_and_add(&cancelados, 1); *n = 0; return NULL; }
+    if (getenv("PS_SLOW_FAIL")) { *n = 0; return NULL; }
+  } else if (!getenv("PS_PREWARM")) {
     double u = (h % 1000) / 1000.0; int ms = 300 + (int)(1200.0 * u * u);
-    usleep((useconds_t)ms * 1000); }
+    if (dormir(ms, cancel)) { __sync_fetch_and_add(&cancelados, 1); *n = 0; return NULL; } }
   char *b = malloc((size_t)njpg);
   memcpy(b, jpg, (size_t)njpg); *n = njpg;
   __sync_fetch_and_add(&downloads, 1);
@@ -75,6 +105,7 @@ char *redeTeste(const char *url, int timeout, long *n) {
   }
   return b;
 }
+char *redeTeste(const char *url, int timeout, long *n) { return redeTesteCancel(url, timeout, n, NULL); }
 
 /* TV-like decode cost (Mac decodes a poster ~5x faster than the S90C). */
 static volatile int decodes;
@@ -97,7 +128,8 @@ static void heroUrl(char *dst, int r) {
   snprintf(dst, 160, "https://img.example/hero/h%d.jpg", r);
 }
 static void url(char *dst, int r, int c) {
-  snprintf(dst, 160, "https://image.tmdb.org/t/p/w342/r%d_c%d.jpg", r, c);
+  if (linhaLenta(r)) snprintf(dst, 160, "https://slow.example/p/r%d_c%d.jpg", r, c);
+  else snprintf(dst, 160, "https://image.tmdb.org/t/p/w342/r%d_c%d.jpg", r, c);
 }
 
 /* per poster bookkeeping */
@@ -282,6 +314,24 @@ int main(int argc, char **argv) {
     }
   printf("[ps] first-screen posters=%d load p50=%.0f ms p90=%.0f ms max=%.0f ms never=%d\n",
          nl + nunca, pct(lat, nl, .5), pct(lat, nl, .9), pct(lat, nl, 1.0), nunca);
+  /* Per row: when the LAST on-screen card of the row got its texture (the
+   * "whole row grey" time), counted from the row's first visible frame. */
+  for (int r = 0; r < ROWS; r++) {
+    double pior = 0, ini = 0; int vistos = 0, faltam = 0;
+    for (int c = 0; c < COLS; c++) {
+      if (!primeiroVisto[r][c]) continue;
+      if (!ini || primeiroVisto[r][c] < ini) ini = primeiroVisto[r][c];
+    }
+    for (int c = 0; c < COLS; c++) {
+      if (!primeiroVisto[r][c] || primeiroVisto[r][c] > ini + 100.0) continue;  /* on screen at arrival */
+      vistos++;
+      if (!teveTex[r][c]) { faltam++; continue; }
+      if (primeiraTex[r][c] - ini > pior) pior = primeiraTex[r][c] - ini;
+    }
+    if (vistos && (r < 4 || linhaLenta(r) || getenv("PS_ROWS_ALL")))
+      printf("[ps] row %2d%s cards=%d row-complete=%.0f ms never=%d\n", r,
+             linhaLenta(r) ? " (slow host)" : "", vistos, pior, faltam);
+  }
   nl = 0; nunca = 0;
   for (int r = 0; r < ROWS; r++) for (int c = 0; c < COLS; c++)
     if (primeiroVisto[r][c]) {
@@ -299,9 +349,9 @@ int main(int argc, char **argv) {
     }
     printf("[ps] reloads (had texture, later visible without)=%d wait p50=%.0f ms p90=%.0f ms\n",
            lost, pct(esperaRecarga, nRecarga, .5), pct(esperaRecarga, nRecarga, .9));
-    printf("[ps] downloads=%d distinct=%d re-downloads=%d decodes=%d disk-direct=%d evictions=%ld hot-evictions=%ld uploads=%d\n",
+    printf("[ps] downloads=%d distinct=%d re-downloads=%d decodes=%d disk-direct=%d evictions=%ld hot-evictions=%ld uploads=%d cancelled-fetches=%d\n",
            downloads, distinct, refetch, decodes, tex_disco_direto, tex_despejos_total,
-           tex_despejos_quentes_total, tex_upl_n);
+           tex_despejos_quentes_total, tex_upl_n, cancelados);
   }
   printf("[ps] main-thread cache ms/frame p50=%.2f p95=%.2f max=%.2f frames=%d\n",
          pct(frameMs, nFrame, .5), pct(frameMs, nFrame, .95), pct(frameMs, nFrame, 1.0), nFrame);

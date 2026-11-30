@@ -142,6 +142,7 @@ typedef struct {
   int lateral;
   char erroTxt[200];
   char erroBuf[256];
+  unsigned ttfbMs;
 } RedeFio;
 static pthread_key_t fioChave;
 static pthread_once_t fioUma = PTHREAD_ONCE_INIT;
@@ -174,6 +175,7 @@ long *rede_teto_ptr(void) { return &redeFio()->teto; }
 #define usoHost           (redeFio()->usoHost)
 #define redeRestoRecusado (redeFio()->restoRecusado)
 #define redeLateral       (redeFio()->lateral)
+#define redeTtfbLocal     (redeFio()->ttfbMs)
 #else
 /* Controle local da requisicao corrente. O estado nunca e compartilhado
  * entre sondagens: cada fio recebe seu teto e seu cancel token. */
@@ -184,6 +186,8 @@ static _Thread_local int redeCancelouLocal;
 static _Thread_local long redeBytesLocal;
 // 1 = este fio e leitura lateral ao video (rede_lateral, #385).
 static _Thread_local int redeLateral;
+// [art] diagnostics (.tpk): time to first byte of this thread's last transfer.
+static _Thread_local unsigned redeTtfbLocal;
 #endif
 static unsigned long redeAgoraMs(void);
 
@@ -1574,6 +1578,12 @@ static void descartarHandle(void *c) {
   }
 }
 static void soltarHandleDesde(void *c, int r, const char *url, unsigned primeiraMs) {
+#ifdef NV_TPK
+  // [art] diagnostics: CURLINFO_STARTTRANSFER_TIME (request -> first byte).
+  { double st = 0;
+    if (curl_getinfo && !curl_getinfo(c, 3145745, &st) && st > 0)
+      redeTtfbLocal = (unsigned)(st * 1000.0 + 0.5); }
+#endif
   // #382: HTTP recebido prova conectividade mesmo se o corpo falhou/parou.
   // O CURLcode original continua com o chamador e no painel de pedidos.
   if (avisoSaude) {
@@ -4007,11 +4017,14 @@ char *rede_baixar_medido_controle(const char *url, int segundos,
   return corpo;
 }
 
+unsigned rede_ultimo_ttfb_ms(void) { return redeTtfbLocal; }
+
 char *rede_baixar_bin_medido_controle(const char *url, int segundos,
                                       const char *const *cabecalhos,
                                       const RedeControle *controle,
                                       long *tam, RedeMedida *medida) {
   int status = 0;
+  redeTtfbLocal = 0;
   unsigned long inicio = redeAgoraMs();
   char *corpo;
   long limite = controle ? controle->max_bytes : 0;

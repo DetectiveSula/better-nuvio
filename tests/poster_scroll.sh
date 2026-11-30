@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 TMPDIR="${TMPDIR:-/tmp}"; TMPDIR="${TMPDIR%/}"
 obj=${PS_OBJ:-$TMPDIR/nuvio-poster-scroll-obj}
 mkdir -p "$obj"
-FLAGS="-O1 -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -Wno-deprecated-declarations -Wno-macro-redefined -DNV_TEX_HARNESS_TPK"
+FLAGS="${PS_CFLAGS:-} -O1 -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -Wno-deprecated-declarations -Wno-macro-redefined -DNV_TEX_HARNESS_TPK"
 for source in src/*.c src/dts/*.c; do
   case "$source" in src/main.c|src/tex_cache.c) continue;; esac
   o="$obj/$(echo "$source" | tr / _).o"
@@ -24,7 +24,8 @@ cc $(ls "$obj"/*.o | grep -v harness.o) "$obj/harness.o" -o "$obj/poster_scroll"
 poster="${PS_POSTER:-$TMPDIR/poster-500x750.jpg}"
 [ -f "$poster" ] || sips -z 750 500 tests/amostra.jpg --out "$poster" >/dev/null
 echo "== cold disk =="
-"$obj/poster_scroll" "$poster" "$TMPDIR/nuvio-poster-scroll-cache" | grep -E '^\[(ps|tex-stats)\]'
+"$obj/poster_scroll" "$poster" "$TMPDIR/nuvio-poster-scroll-cache" | grep -E "^\[(ps|tex-stats${PS_ART:+|art-q|art})\]"
+[ -n "${PS_COLD_ONLY:-}" ] && exit 0
 echo "== warm disk (every poster already on disk, as after days of use) =="
 PS_PREWARM=1 "$obj/poster_scroll" "$poster" "$TMPDIR/nuvio-poster-scroll-cache" | grep '^\[ps\] prewarm'
-PS_WARM=1 "$obj/poster_scroll" "$poster" "$TMPDIR/nuvio-poster-scroll-cache" | grep -E '^\[(ps|tex-stats)\]'
+PS_WARM=1 "$obj/poster_scroll" "$poster" "$TMPDIR/nuvio-poster-scroll-cache" | grep -E "^\[(ps|tex-stats${PS_ART:+|art-q|art})\]"
