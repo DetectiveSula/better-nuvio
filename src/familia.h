@@ -88,6 +88,14 @@ void familia_rotulos(const FamCartao *c, long long agoraMs, char *pilula, size_t
                      char *linha, size_t tl);
 
 typedef int (*FamBuscar)(int perfil, FamAtividade *out, int max, void *u);
+// "Share with Family" de OUTRO perfil, lido da conta (o blob de ajustes que o
+// proprio perfil sincroniza, sync_pull_profile_settings_blob "better_nuvio"):
+// 1 partilha, 0 nao, -1 desconhecido (sem blob, erro). Assim um perfil que
+// ligou a partilha em QUALQUER aparelho aparece em todas as TVs.
+typedef int (*FamPartilhaConta)(int perfil);
+// A resposta da RPC -> 1/0/-1. Campo familyShareActivityLocal (bool; ausente
+// com o documento presente = padrao, desligado).
+int familia_ler_partilha_conta(const char *json);
 // Cards for the eligible profiles, newest first. 0 when the row is hidden.
 int familia_montar(const FamPerfil *perfis, int n, int ativo, int ativoInfantil,
                    int ligado, FamBuscar buscar, void *u, FamCartao *out, int max);
@@ -95,6 +103,7 @@ int familia_montar(const FamPerfil *perfis, int n, int ativo, int ativoInfantil,
 // ---- app state --------------------------------------------------------------
 // Live transport. None is registered in this build (see the header comment).
 void familia_definir_busca(FamBuscar fn, void *u);
+void familia_definir_partilha_conta(FamPartilhaConta fn);
 // familia_rede.c: the read-only transport over the existing per-profile RPCs,
 // for any signed-in account (the profile consent gates still apply).
 void familia_rede_registrar(void);

@@ -76,6 +76,28 @@ static int buscarConta(int perfil, FamAtividade *out, int max, void *u) {
   return k;
 }
 
+// "Share with Family" do perfil, da conta: o blob de ajustes que ELE sincroniza
+// (a mesma RPC que sync.c usa para o perfil ativo, com o p_profile_id do outro).
+// So leitura. -1 = sem resposta util (fica o que este aparelho sabe).
+static int partilhaConta(int perfil) {
+  char usuario[80], jwt[3000], fp[9], corpo[96];
+  char *r;
+  int st = 0, v;
+  if (perfil <= 0 || !sessao_logada()) return -1;
+  if (!sessao_identidade_local_copiar(usuario, sizeof usuario, jwt, sizeof jwt)) return -1;
+  sessao_impressao(usuario, fp);
+  memset(jwt, 0, sizeof jwt);
+  if (!familia_rede_conta_permitida(fp) || !sessao_token_copiar(jwt, sizeof jwt)) return -1;
+  snprintf(corpo, sizeof corpo, "{\"p_profile_id\":%d,\"p_platform\":\"better_nuvio\"}", perfil);
+  r = nuvem_rpc_com("sync_pull_profile_settings_blob", corpo, jwt, &st);
+  memset(jwt, 0, sizeof jwt);
+  v = r && st >= 200 && st < 300 ? familia_ler_partilha_conta(r) : -1;
+  printf("[familia] conta %s perfil %d: partilha na conta %d (HTTP %d)\n", fp, perfil, v, st);
+  free(r);
+  return v;
+}
+
 void familia_rede_registrar(void) {
   familia_definir_busca(buscarConta, NULL);
+  familia_definir_partilha_conta(partilhaConta);
 }

@@ -124,6 +124,28 @@ static int validoArray(const char *json) {
   return *p == '[';
 }
 
+// [{"profile_id":2,"settings_json":{"schema":..,"fields":{"familyShareActivityLocal":
+// {"type":"bool","value":true,...}}}}]. Leitura por texto, sem montar a arvore:
+// so este campo importa aqui.
+int familia_ler_partilha_conta(const char *json) {
+  const char *k, *v;
+  if (!json) return -1;
+  for (k = json; *k == ' ' || *k == '\n' || *k == '\r' || *k == '\t'; k++) {}
+  if (*k != '[') return -1;
+  if (!strstr(json, "\"settings_json\"")) return -1;          // linha nenhuma: nunca sincronizou
+  k = strstr(json, "\"fields\"");
+  if (!k) return -1;                                           // settings_json null / formato antigo
+  k = strstr(k, "\"familyShareActivityLocal\"");
+  if (!k) return 0;                                            // documento sem o campo: padrao (desligado)
+  v = strstr(k, "\"value\"");
+  if (!v || v - k > 160) return -1;
+  v += 7;
+  while (*v == ' ' || *v == ':' || *v == '\t' || *v == '\n') v++;
+  if (!strncmp(v, "true", 4)) return 1;
+  if (!strncmp(v, "false", 5)) return 0;
+  return -1;
+}
+
 int familia_ler_progresso(const char *json, FamAtividade *out, int max) {
   static const char *const quando[] = { "last_watched", "last_watched_at", "updated_at" };
   const char *p;
