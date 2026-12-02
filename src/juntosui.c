@@ -180,7 +180,7 @@ static void rostos(float a) {
 }
 
 static const char *iconeReacao(const char *k) {
-  // Em cores (tools/emojis-juntos.sh), desenhados com gfx_icone_cor.
+  // Fluent Emoji 3D em cores (tools/emojis-juntos.sh, MIT), com gfx_icone_cor.
   if (!strcmp(k, "risada")) return "jt_cor_risada";
   if (!strcmp(k, "susto")) return "jt_cor_susto";
   if (!strcmp(k, "coracao")) return "jt_cor_coracao";
