@@ -116,6 +116,96 @@ int main(void) {
 
   puts("PASS: trailerytb parsing (ids, watch config, player responses, HLS variants, reduced playlist, expiry)");
 
+  // --- THE PICK (02/12/2026), all answers injected: no network --------------
+  { const char *res, *u;
+    int pronto;
+    char dir[256], cmd[300];
+    snprintf(dir, sizeof dir, "%s/nuvio-ytb-cache-XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
+    assert(mkdtemp(dir));
+    trailerytb_definir_cache(dir);
+    assert(trailerytb_eh_1080p(1920, 804) && trailerytb_eh_1080p(1440, 1080) && !trailerytb_eh_1080p(1280, 720));
+
+    // Ranked: a 720p upload, the same trailer at 1080p, a 4K-scope one.
+    trailerytb_teste_resposta("AAAAAAAAAAA", "https://h/a720.m3u8", 1280, 720, 1);
+    trailerytb_teste_resposta("BBBBBBBBBBB", "https://h/b1080.m3u8", 1920, 1080, 1);
+    trailerytb_teste_resposta("CCCCCCCCCCC", "https://h/c-scope.m3u8", 1920, 800, 1);
+    { const char *ids[] = { "AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC" };
+      u = trailerytb_escolher(ids, 3, &pronto, &res);
+      assert(pronto && u && !strcmp(u, "https://h/b1080.m3u8") && !res);   // 1080p beats the better-ranked 720p
+      { const char *ids2[] = { "CCCCCCCCCCC", "BBBBBBBBBBB" };
+        u = trailerytb_escolher(ids2, 2, &pronto, &res);
+        assert(u && !strcmp(u, "https://h/c-scope.m3u8"));   // 1920x800 is 1080p: ranking keeps its say
+      } }
+
+    // None at 1080p: the tallest is the reserve; HLS over the 360p MP4.
+    trailerytb_teste_resposta("DDDDDDDDDDD", "https://g/d360.mp4", 640, 360, 0);
+    trailerytb_teste_resposta("EEEEEEEEEEE", "https://h/e480.m3u8", 854, 480, 1);
+    trailerytb_teste_resposta("FFFFFFFFFFF", "https://h/f360.m3u8", 640, 360, 1);
+    { const char *ids[] = { "DDDDDDDDDDD", "FFFFFFFFFFF", "EEEEEEEEEEE" };
+      u = trailerytb_escolher(ids, 3, &pronto, &res);
+      assert(pronto && !u && res && !strcmp(res, "https://h/e480.m3u8"));
+      assert(!trailerytb_primeiro_1080p(ids, 3, &pronto) && pronto); }
+    { const char *ids[] = { "DDDDDDDDDDD", "FFFFFFFFFFF" };
+      u = trailerytb_escolher(ids, 2, &pronto, &res);
+      assert(!u && res && !strcmp(res, "https://h/f360.m3u8")); }
+    // Nothing playable at all: no reserve.
+    trailerytb_teste_resposta("GGGGGGGGGGG", NULL, 0, 0, 0);
+    { const char *ids[] = { "GGGGGGGGGGG" };
+      u = trailerytb_escolher(ids, 1, &pronto, &res);
+      assert(pronto && !u && !res); }
+
+    // Quality outlives the url: a known-720p video is passed over without a
+    // lookup (no thread started: respondeu stays 1) while a 1080p one plays.
+    trailerytb_teste_expirar_urls();
+    { int l, a;
+      assert(trailerytb_qualidade("AAAAAAAAAAA", &l, &a) && l == 1280 && a == 720);
+      assert(!trailerytb_qualidade("DDDDDDDDDDD", &l, &a));      // the MP4 measures nothing
+      assert(!trailerytb_url("AAAAAAAAAAA") && !trailerytb_1080p("BBBBBBBBBBB")); }
+    trailerytb_teste_resposta("HHHHHHHHHHH", "https://h/h1080.m3u8", 1920, 1080, 1);
+    { const char *ids[] = { "AAAAAAAAAAA", "HHHHHHHHHHH" };
+      u = trailerytb_escolher(ids, 2, &pronto, &res);
+      assert(pronto && u && !strcmp(u, "https://h/h1080.m3u8"));
+      assert(trailerytb_respondeu("AAAAAAAAAAA")); }
+
+    // Disk: a relaunch gets the HLS answers and the measures back, not the MP4.
+    trailerytb_teste_resposta("IIIIIIIIIII", "https://h/i1080.m3u8", 1920, 1080, 1);
+    trailerytb_teste_resposta("JJJJJJJJJJJ", "https://g/j360.mp4", 640, 360, 0);
+    trailerytb_teste_esquecer();
+    assert(!trailerytb_url("IIIIIIIIIII"));
+    trailerytb_definir_cache(dir);
+    u = trailerytb_url("IIIIIIIIIII");
+    assert(u && !strcmp(u, "https://h/i1080.m3u8") && trailerytb_1080p("IIIIIIIIIII"));
+    assert(!trailerytb_url("JJJJJJJJJJJ"));
+    { int l, a;
+      assert(trailerytb_qualidade("AAAAAAAAAAA", &l, &a) && a == 720);
+      assert(trailerytb_qualidade("CCCCCCCCCCC", &l, &a) && l == 1920 && a == 800); }
+    // The player failed on it: dropped here and on disk.
+    trailerytb_esquecer_url("https://h/i1080.m3u8");
+    assert(!trailerytb_url("IIIIIIIIIII"));
+    trailerytb_esquecer_url("https://not/ours.mp4");
+    trailerytb_esquecer_url(NULL);
+    trailerytb_teste_esquecer();
+    trailerytb_definir_cache(dir);
+    assert(!trailerytb_url("IIIIIIIIIII"));
+    { int l, a; assert(trailerytb_qualidade("IIIIIIIIIII", &l, &a) && a == 1080); }   // the measure stays
+    // A file:// playlist that is gone is not restored.
+    { char url[400];
+      snprintf(url, sizeof url, "file://%s/ytb-KKKKKKKKKKK.m3u8", dir);
+      trailerytb_teste_resposta("KKKKKKKKKKK", url, 1920, 1080, 1);
+      trailerytb_teste_esquecer();
+      trailerytb_definir_cache(dir);
+      assert(!trailerytb_url("KKKKKKKKKKK"));
+      { FILE *f = fopen(url + 7, "w"); assert(f); fputs("#EXTM3U\n", f); fclose(f); }
+      trailerytb_teste_resposta("KKKKKKKKKKK", url, 1920, 1080, 1);
+      trailerytb_teste_esquecer();
+      trailerytb_definir_cache(dir);
+      assert(trailerytb_url("KKKKKKKKKKK") && trailerytb_1080p("KKKKKKKKKKK")); }
+    snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);
+    (void)!system(cmd);
+    trailerytb_teste_esquecer();
+    trailerytb_definir_cache(NULL); }
+  puts("PASS: trailerytb pick (1080p first, known-low skipped without lookup, best-lower reserve, disk cache)");
+
   { const char *vivo = getenv("NUVIO_YT_VIVO");
     if (vivo && *vivo) {
       int i;

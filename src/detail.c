@@ -542,9 +542,10 @@ static const char *trailerFonte(int k, int *qual, int cheia) {
     // AUTOMATIC (background, Trailer button): a proper trailer, not a spot or
     // promo, at 1080p or better (owner, 24/11/2026). The next proper one is
     // tried when the best is smaller; none qualifies = no YouTube trailer.
-    const char *ids[4];
-    int n = extras_trailers_proprios(ids, 4), pronto = 1;
-    c.youtube = n ? trailerytb_primeiro_1080p(ids, n, &pronto) : NULL;
+    // Below 1080p only as the last resort (trailerytb_escolher's reserve).
+    const char *ids[EX_TRAILER_MAX];
+    int n = extras_trailers_proprios(ids, EX_TRAILER_MAX), pronto = 1;
+    c.youtube = n ? trailerytb_escolher(ids, n, &pronto, &c.youtubeReserva) : NULL;
     c.youtubeRespondeu = !extras_carregando() && pronto;
   } else {
     // A trailer picked in the Trailers row plays as it is.

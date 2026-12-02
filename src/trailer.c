@@ -4,6 +4,7 @@
 #include "layout.h"
 #include "ajustes.h"
 #include "trailerfonte.h"
+#include "trailerytb.h"
 #include "extras.h"
 #include "linguas.h"
 #include "idiomacod.h"
@@ -786,6 +787,9 @@ void trailer_atualizar(Uint32 agora) {
   // conflito: outro app (YouTube) tomou o plano de video — fecha, fica a arte.
   if (video_terminou() || video_falhou() || video_conflito_recurso()) {
     falhouUltima = video_falhou() || video_conflito_recurso() ? 1 : 0;
+    // A cached YouTube url is bound to the IP it was signed for: one that
+    // fails is looked up afresh next time, not served from the cache again.
+    if (video_falhou()) trailerytb_esquecer_url(fonteAtual);
     trailer_fechar();
   }
 #endif

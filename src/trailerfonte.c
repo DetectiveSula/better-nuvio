@@ -160,6 +160,13 @@ static TrailerDecisao escolherNaOrdem(int tizen, const int *ordem, int n, const 
     }
     if (!respondeu) return TRF_ESPERA;
   }
+  // Every source answered without a full-quality trailer: the best lower one.
+  for (i = 0; i < n; i++)
+    if (ordem[i] == TRF_YOUTUBE && c->youtubeReserva && c->youtubeReserva[0]) {
+      if (url) *url = c->youtubeReserva;
+      if (qual) *qual = TRF_YOUTUBE;
+      return TRF_ABRE;
+    }
   return TRF_NENHUMA;
 }
 

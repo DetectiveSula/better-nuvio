@@ -31,6 +31,10 @@ typedef struct {
   const char *imdb;    int imdbRespondeu;
   const char *youtube; int youtubeRespondeu;
   int youtubeIdiomaPreferido; // 1 youtube is in the chosen (non-English) trailer audio; -1 TMDB not answered yet
+  // YouTube below 1080p (trailerytb_escolher's reserve): played only after
+  // every source in the order came up empty, Apple included (02/12/2026:
+  // "only fall back to lower-quality trailers when nothing better exists").
+  const char *youtubeReserva;
 } TrailerCandidatos;
 
 typedef enum {

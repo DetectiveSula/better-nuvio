@@ -222,6 +222,29 @@ int main(void) {
       confere(nome, igual);
     }
   }
+  // YouTube below 1080p (02/12/2026): the last resort, after every source.
+  for (tz = 0; tz <= 1; tz++) {
+    memset(&c, 0, sizeof c);
+    c.appleRespondeu = c.imdbRespondeu = c.youtubeRespondeu = 1;
+    c.youtubeReserva = "https://low/720.m3u8";
+    confere("reserva toca quando nada melhor existe",
+            escolhe(TRF_AUTO, tz, &c, &u) == TRF_YOUTUBE && u && !strcmp(u, "https://low/720.m3u8"));
+    c.apple = "https://apple/v.m3u8";
+    confere("Apple vence a reserva do YouTube", escolhe(TRF_AUTO, tz, &c, &u) == TRF_APPLE);
+    c.apple = NULL; c.appleRespondeu = 0;
+    confere("reserva espera a Apple responder", escolhe(TRF_AUTO, tz, &c, &u) == -1);
+    c.appleRespondeu = 1; c.youtube = "https://hi/1080.m3u8";
+    confere("1080p vence a reserva", escolhe(TRF_AUTO, tz, &c, &u) == TRF_YOUTUBE && !strcmp(u, "https://hi/1080.m3u8"));
+    c.youtube = NULL;
+    confere("so Apple escolhida: reserva do YouTube nao toca", escolhe(TRF_APPLE, tz, &c, &u) == 0);
+    confere("so YouTube escolhido: reserva toca", escolhe(TRF_YOUTUBE, tz, &c, &u) == TRF_YOUTUBE);
+    { const char *x = NULL; int q = 0;
+      confere("tela cheia com som tambem usa a reserva",
+              trailerfonte_escolher_cheia(TRF_AUTO, tz, 1, &c, &x, &q) == TRF_ABRE && q == TRF_YOUTUBE);
+      confere("destaque tambem usa a reserva",
+              trailerfonte_escolher_destaque(TRF_AUTO, tz, &c, &x, &q) == TRF_ABRE && q == TRF_YOUTUBE); }
+  }
+
   // Atalho do build: le o ajuste gravado.
   ajusteTeste = TRF_YOUTUBE;
   confere("trailerfonte_ajuste le o ajuste", trailerfonte_ajuste() == TRF_YOUTUBE);
