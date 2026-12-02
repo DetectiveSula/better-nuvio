@@ -16,7 +16,7 @@ The separate pre-existing harness limitations are recorded in `KNOWN-HARNESS-FAI
 
 ## BlueStacks live Teen Titans reproduction — 2 December 2026
 
-Status: **failed; namesake work remains open**. Commit `048a25def` protects explicit response identities, but does not prevent this live provider substitution.
+Initial result, before the follow-up below: **failed; namesake work remained open**. Commit `048a25def` protects explicit response identities, but does not prevent this live provider substitution.
 
 - Installed the Android debug build in BlueStacks and searched for `teen titans go`.
 - Opened Teen Titans Go! (2013). Logs confirmed metadata identity `series/tt2771780` and selected episode `tt2771780:3:1`, displayed as S3 E1, Cat's Fancy.
@@ -25,3 +25,21 @@ Status: **failed; namesake work remains open**. Commit `048a25def` protects expl
 - Logs recorded a saved pause position of 202.1 / 1,385.3 seconds (15%). Consequently this path also fails to protect progress from a mismatched video. Playback was stopped; existing history was not reset or reassigned.
 
 This is an end-to-end failure, distinct from the two pre-existing harness failures. The provider response identity assertion (or lack thereof) has not yet been captured, so the exact response-level reason it passes the guard remains unconfirmed. A duration warning is insufficient to treat this case as resolved. Do not describe the BlueStacks test as passed or the namesake issue as complete.
+
+
+## Follow-up fix and verification — 2 December 2026
+
+The reproduction exposed two shared-player gaps: the progress guard only rejected very short videos (and required at least 15 minutes of expected runtime), while the duration warning could skip only one automatic source. A subsequent 23-minute source for an 11-minute episode could keep playing and write progress. Explicit AIO ID validation alone cannot detect video content behind an unidentified URL.
+
+- Stop a source whose measured duration exceeds twice the expected runtime by more than ten minutes. Apply this on every source, including manual choices, late runtime/metadata and old title-wide keep preferences. Ordinary exact-double episodes, multipart playback, missing runtime and compatible ID-less streams retain their existing behavior.
+- Block rejected playback at checkpoint, close, statistics, watch-session and next-episode boundaries. Keep existing history records unchanged; do not reassign or delete the earlier test's progress.
+- Hide the rejected candidate from the source sheet and its counts, and exclude it from automatic and policy-based resolution. Preserve stable indices and other candidates from the same provider. The rejection flag belongs to the current stream list, not the show's title or another namesake's history.
+- Use bounded fallback without reconnecting the rejected URL or transferring its playback position. Preserve a useful mismatch explanation if later alternatives fail, with Open Sources available.
+
+Verification: `bash tests/namesake_identity.sh` passes, including the real shared-player runtime/history test and actual source-sheet visible-count checks. The same-title fixtures retain both histories and prove that a compatible ID-less source still saves legitimate progress. `tests/player_fonte_duracao.sh`, failover policy and multipart regressions pass. The AIO transport and response-identity tests pass with AddressSanitizer/UndefinedBehaviorSanitizer. Android debug builds and webOS/native TPK compile-mode checks pass; the host application build also passed during integration.
+
+BlueStacks: the first patched build stopped the reproduced 1,385-second video against 660 seconds expected and entered fallback. The final source-list build played Teen Titans Go! S3 E1, Cat's Fancy, with the correct animation and a measured duration of 639 seconds (10:39), maintaining `tt2771780:3:1`. Compatible playback recorded progress under that episode. Playback was stopped after verification. The source-sheet hiding behavior is verified by the deterministic shared-core test, rather than claiming every live AIO source was independently verified.
+
+Optional full-player sanitizer runs cannot start on this Mac: the installed Homebrew SDL library aborts in `dllinit` before test `main`. A minimal SDL-only sanitizer executable reproduces the system-service initialization problem. This environment limitation is not a passing sanitizer result and is separate from the two pre-existing harness failures in `KNOWN-HARNESS-FAILURES.md`.
+
+Remaining limitation: unidentified URLs with no contradictory identifiers or runtime evidence cannot be independently verified. No Samsung manual testing is required.

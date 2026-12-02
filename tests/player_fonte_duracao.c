@@ -45,41 +45,37 @@ static void abrir(int esperado, int real, int automatico, int filme) {
 }
 int main(void) {
   assert(SDL_Init(SDL_INIT_TIMER) == 0); dados_iniciar(""); ling_local_legenda("none");
-  abrir(24, 64, 1, 0); assert(aviso());
-  assert(player_pediu_proxima_fonte() == 2); assert(!player_pediu_proxima_fonte());
-  quadro(); assert(!player_pediu_proxima_fonte());
-  // Nova fonte do mesmo episodio: avisa, mas o salto automatico ja foi gasto.
+  abrir(24, 64, 1, 0); assert(player_fonte_identidade_rejeitada());
+  assert(!ativo && player_fonte_falhou() && !player_pediu_proxima_fonte());
+  // Every source is rejected, not just the first automatic attempt.
   player_definir_fonte("https://example.invalid/next.mp4"); quadro();
-  assert(aviso()); assert(!player_pediu_proxima_fonte());
-  abrir(24, 64, 0, 0); assert(aviso()); assert(!player_pediu_proxima_fonte());
-  SDL_Event e = {.type = SDL_KEYDOWN}; e.key.keysym.sym = SDLK_RETURN;
-  player_evento(&e); assert(player_pediu_proxima_fonte() == 1);
+  assert(player_fonte_identidade_rejeitada() && !ativo);
+  abrir(24, 64, 0, 0);
+  assert(player_fonte_identidade_rejeitada() && !ativo && player_fonte_falhou());
   abrir(24, 26, 1, 0); assert(!aviso()); assert(!player_pediu_proxima_fonte());
   abrir(120, 180, 1, 1); assert(!aviso()); assert(!player_pediu_proxima_fonte());
   abrir(0, 64, 1, 0); assert(!aviso()); assert(!player_pediu_proxima_fonte());
   abrir(24, 48, 1, 0); assert(!aviso()); // razao EXATA 2 nao dispara
   abrir(24, 12, 1, 0); assert(!aviso()); // razao EXATA .5 nao dispara
   abrir(12, 2, 1, 0); assert(!aviso()); // diferenca EXATA 10 min nao dispara
-  abrir(24, 8, 1, 0); assert(aviso()); assert(player_pediu_proxima_fonte() == 2);
+  abrir(24, 8, 1, 0); assert(aviso()); player_atualizar(.016f, SDL_GetTicks() + 8001); assert(player_pediu_proxima_fonte() == 2);
   abrir(24, 0, 1, 0); assert(!aviso());
   dur = 64 * 60; player_atualizar(.016f, SDL_GetTicks() + 11000);
-  assert(aviso()); assert(!player_pediu_proxima_fonte()); // tardio so avisa
+  assert(player_fonte_identidade_rejeitada() && !ativo); // late runtime also stops
   abrir(0, 64, 1, 0);
   CatEp corrente = {.temporada=1,.episodio=1}; strcpy(corrente.duracao, "24 min");
-  cat_definir_episodios(0, &corrente, 1); quadro(); assert(aviso());
-  assert(player_pediu_proxima_fonte() == 2);
+  cat_definir_episodios(0, &corrente, 1); quadro(); assert(player_fonte_identidade_rejeitada() && !ativo);
   abrir(0, 64, 1, 1);
   CatItem filme = {0}; strcpy(filme.titulo, "Fixture"); strcpy(filme.tipo, "movie");
   strcpy(filme.meta, "24 min"); cat_definir(&filme, 1); quadro();
-  assert(aviso()); assert(player_pediu_proxima_fonte() == 2);
+  assert(player_fonte_identidade_rejeitada() && !ativo);
   // Metadados chegam depois da duracao real; vizinhos concordantes sao fallback.
   abrir(0, 64, 1, 0);
   CatEp viz[2] = {{.temporada=1,.episodio=0}, {.temporada=1,.episodio=2}};
   strcpy(viz[0].duracao, "24 min"); strcpy(viz[1].duracao, "25 min");
-  cat_definir_episodios(0, viz, 2); quadro(); assert(aviso());
-  assert(player_pediu_proxima_fonte() == 2);
+  cat_definir_episodios(0, viz, 2); quadro(); assert(player_fonte_identidade_rejeitada() && !ativo);
   abrir(0, 64, 1, 0); strcpy(viz[1].duracao, "60 min");
   cat_definir_episodios(0, viz, 2); quadro(); assert(!aviso());
-  puts("PASS: fonte/duracao, manual, automatico uma vez, limiares, metadados tardios e vizinhos");
+  puts("PASS: fonte/duracao, manual, overlong sources stopped on every attempt, limiares, metadados tardios e vizinhos");
   return 0;
 }

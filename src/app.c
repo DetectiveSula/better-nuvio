@@ -2871,7 +2871,7 @@ static int pedirProximaFonteVOD(int depoisDe) {
 // Clipe de aviso (duracao conhecida e curta) tambem anda, mas nao e o titulo.
 static void registrarFonteVODTocando(void) {
   double d = video_duracao();
-  if (player_quer_sair() || video_falhou() || !fonteProvouTocar() || provaLimpa ||
+  if (player_quer_sair() || player_fonte_identidade_rejeitada() || video_falhou() || !fonteProvouTocar() || provaLimpa ||
       (d > 1.0 && d < 120.0)) return;
   provaLimpa = 1;
   stream_vod_tocou(stream_atual());
@@ -3525,7 +3525,7 @@ static void guardarPosicaoFonteFalha(void) {
   // reopening backend may temporarily report zero, so skip recovery frames.
   if (player_aberto() && !player_quer_sair() && !player_id_canal()[0] &&
       aguardandoFonte == 0 && video_pronto() && !video_reconectando() &&
-      !video_falhou() && !player_fonte_falhou()) {
+      !video_falhou() && !player_fonte_falhou() && !player_fonte_identidade_rejeitada()) {
     double pos = video_pos();
     if (pos >= 0.0 && isfinite(pos)) fonteFalhaPos = pos;
   }
@@ -3601,10 +3601,27 @@ static void abrirFonteManualDireta(const Stream *s) {
   if (!fonteManualDesde) fonteManualDesde = 1;
 }
 static void tentarProximaFonteVOD(void) {
+  // Manual and automatic mismatches both disappear from the source sheet.
+  if (player_aberto() && !player_id_canal()[0] && player_fonte_identidade_rejeitada())
+    stream_identidade_rejeitar(stream_atual());
   Uint32 desde;
   int atual, motivo = 0;
   if (!fonteVODAutomatica || player_id_canal()[0] || !player_aberto() ||
       player_quer_sair() || aguardandoFonte != 0 || !fonteVODDesde) return;
+  // Identity rejection is not a transport failure: never reconnect the same
+  // URL or copy its position to another source. Keep the specific error when
+  // the bounded list is exhausted. Exclude only this source, not its provider.
+  if (player_fonte_identidade_rejeitada()) {
+    atual = stream_atual();
+    if (atual >= 0) stream_automatico_excluir(atual);
+    int tem = fonteFalha ? stream_falha_tem_proxima(fonteFalha, fonteFalhaLista)
+                        : fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS && stream_proxima_vod(atual) >= 0;
+    if (!tem) { fonteVODAutomatica = 0; return; }
+    fonteFalhaPos = -1.0;
+    player_voltar_a_esperar();
+    (void)pedirProximaFonteVOD(atual);
+    return;
+  }
   // Warning clips already stopped their pipeline: never reconnect or retry
   // that provider. Preserve the not-cached card when no alternative remains.
   if (player_fonte_fora_cache()) {

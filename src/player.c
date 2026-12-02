@@ -894,6 +894,9 @@ static double credAvisadoEm, credAvisadoDur;
 static int duracaoReal, durCurtaAvisado, durPassouAvisado;
 static int concluiuAgora(double cred);
 static double duracaoCatalogo(void);
+static double duracaoFonteEsperada(void);
+static double durFonteEsperadaLer(void);
+static int fonteIdentidadeRejeitada(void);
 static int introIdx=-1, introT=-1, introE=-1;
 // Com que id o TheIntroDB foi perguntado (0 = imdb). Muda quando o TMDB do
 // episodio chega depois da abertura (2.0.3): pede de novo por tmdb_id.
@@ -999,6 +1002,7 @@ static int modalToquePode(void) { return !modalToqueGuarda || modalToqueGuarda()
 // "Fonte 2 de 3": a tentativa do automatico VOD (app.c, tentarProximaFonteVOD).
 static int tentativaN, tentativaM;
 static int durFonteAvisada, durFontePulou, pedProximaFonte, durFonteForaCache;
+static int durFonteIdentidadeRejeitada, durFonteSessaoRejeitada;
 // O arquivo e bem MAIS CURTO que o titulo (metade ou menos): pode ser uma
 // parte de um filme em partes (partes.h). app.c procura as outras.
 static int durFonteCurta;
@@ -1086,6 +1090,10 @@ void player_erro_fonte(void) {
   erroBotao = 0;
   erroTitulo[0] = erroDica[0] = 0;   // erro sem motivo nao herda o do anterior
   erroCausaDoPlayer();
+  if (durFonteSessaoRejeitada) {
+    snprintf(erroTitulo, sizeof erroTitulo, "%s", i18n("No playable source found for the selected title or episode."));
+    snprintf(erroDica, sizeof erroDica, "%s", i18n("A source had a conflicting duration. Open Sources and choose another source."));
+  }
 }
 void player_erro_fonte_motivo(const char *titulo, const char *dica) {
   player_erro_fonte();
@@ -2012,6 +2020,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
   tocando = 1; pausaPessoa = 0; retomandoSalto = 0; visivel = 1; anim = 0.0f; entrada = 0.0f; soBarra = 0; cheio = 1.0f; fileira = 1.0f;
   pedFontes = erroFonte = pedFaixas = pedProxT = pedProxE = trocaEpisodio = 0; inicioImagem = 0;
   durFonteAvisada = durFontePulou = pedProximaFonte = durFonteCurta = durFonteForaCache = 0;
+  durFonteIdentidadeRejeitada = durFonteSessaoRejeitada = 0;
   durFonteAcaoAte = 0; durFonteSkipEm = 0; durFonteManter = 0;
   abrindoExp = 0; abrindoT = 0.0f; abrindoDesde = 0;
   memset(&cine, 0, sizeof cine);
@@ -2383,6 +2392,7 @@ void player_definir_fonte(const char *url) {
   // A primeira fonte ainda pode aproveitar a legenda antecipada na espera.
   if (comVideo) legenda_pre_descartar(i18n("troca de fonte"));
   durFonteAvisada = pedProximaFonte = durFonteCurta = durFonteForaCache = 0;
+  durFonteIdentidadeRejeitada = 0;
   durFonteSkipEm = 0; durFonteManter = 0;
   // Fonte nova: a duracao esperada conhecida nao vale mais (mesmo titulo,
   // episodio outro, catalogo pode ter andado).
@@ -2563,7 +2573,7 @@ static void wsTocando(void) {
   if (ws.estado < 0 || ws.estado == 1) return;
   if (ws.estado == 0) {
     if (!wsIdentidade(&ws.ev) ||
-        player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo())) { ws.estado = -1; return; }
+        (fonteIdentidadeRejeitada() || player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo()))) { ws.estado = -1; return; }
     ws.ev.iniMs = (long long)time(NULL) * 1000LL;
   } else if (!wsMesma()) { ws.estado = 0; return; }
   ws.estado = 1;
@@ -2580,7 +2590,7 @@ static void wsPausou(void) {
 // Encerramento: so com start enviado. `played` vem da regra do player (e da
 // prova de reproducao), nao da supressao 80-90% do Trakt.
 static void wsParou(int played, int duracaoBoa) {
-  if (ws.estado > 0 && wsMesma()) wsEmitir(WS_STOP, played, duracaoBoa);
+  if (!fonteIdentidadeRejeitada() && ws.estado > 0 && wsMesma()) wsEmitir(WS_STOP, played, duracaoBoa);
   ws.estado = 0;
 }
 
@@ -2726,8 +2736,9 @@ static void fecharSessao(int manter, int trocaFonte) {
   // ser outra obra" ja disparava para este caso — a partir daqui ele tambem
   // segura a gravacao.)
   double catDur = identidadeValida() ? duracaoCatalogo() : 0.0;
-  int duracaoErrada = !jaRetido && comVideo && video_pronto() && duracaoSeg >= 120.0f &&
-                      !ehCanal() && !partesAtiva() && player_duracao_suspeita((double)duracaoSeg, catDur);
+  int duracaoErrada = fonteIdentidadeRejeitada() ||
+                      (!jaRetido && comVideo && video_pronto() && duracaoSeg >= 120.0f &&
+                       !ehCanal() && !partesAtiva() && player_duracao_suspeita((double)duracaoSeg, catDur));
   if (duracaoErrada) {
     printf("[player] duracao %.0fs contra %.0fs no catalogo: trailer ou fonte "
            "que nao e este titulo — progresso e visto NAO gravados\n",
@@ -3028,7 +3039,7 @@ static void gravarProgressoParcial(int conta, const char *porque) {
       !video_pronto() || esperandoFonte || erroFonte || video_falhou() || ehCanal() || scrubbing ||
       !isfinite(posSeg) || !isfinite(duracaoSeg) || duracaoSeg < 120.0f || posSeg < 1.0f ||
       assistidoSeg < PLR_PROVA_MIN_S ||
-      (!partesAtiva() && player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo())))
+      (!partesAtiva() && (fonteIdentidadeRejeitada() || player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo()))))
     return;
   if (progressoConcluidoSessao) return;
   if (parcialPos >= 0.0 && fabs(posSeg - parcialPos) < (conta ? 0.5 : PLR_PARCIAL_LIMIAR_S)) return;
@@ -3653,6 +3664,32 @@ static double duracaoFonteEsperada(void) {
            ? (antes + depois) / 2 : 0;
 }
 
+// A stream more than twice the expected runtime, with over ten minutes of
+// difference, contradicts this episode. Missing runtime remains unknown, not
+// a rejection. Keep the existing tolerance for double episodes and long cuts.
+int player_duracao_longa_incompativel(double real, double expected) {
+  return isfinite(real) && isfinite(expected) && expected > 0 &&
+         real > expected * 2 && real - expected > 600;
+}
+static double durFonteEsperadaLer(void) {
+  unsigned ver = cat_versao_episodios(), rev = cat_revisao();
+  if (!durFonteEsperadaOk || durFonteEsperadaVer != ver || durFonteEsperadaRev != rev) {
+    durFonteEsperadaOk = 1; durFonteEsperadaVer = ver; durFonteEsperadaRev = rev;
+    durFonteEsperadaCache = duracaoFonteEsperada();
+  }
+  return durFonteEsperadaCache;
+}
+static int fonteIdentidadeRejeitada(void) {
+  if (durFonteIdentidadeRejeitada) return 1;
+  if (ehCanal() || partesAtiva()) return 0;
+  double real = duracaoReal ? duracaoSeg : (comVideo && video_pronto() ? video_duracao() : 0.0);
+  if (real <= 1) return 0;
+  char alvo[64]; alvoStream(alvo, sizeof alvo);
+  if (partes_arquivo_de(alvo, NULL)) return 0;
+  return player_duracao_longa_incompativel(real, durFonteEsperadaLer());
+}
+int player_fonte_identidade_rejeitada(void) { return fonteIdentidadeRejeitada(); }
+
 void player_confirmar_partes(void) {
   // Confirmed parts are intentionally short; discard pending or queued rejection.
   durFonteSkipEm = 0; durFonteManter = 0; pedProximaFonte = 0;
@@ -3703,19 +3740,31 @@ static void durFonteAtualizar(double real, Uint32 agora) {
   double esperada;
   char r[32], e[32], aviso[320];
   int rm, em;
-  if (durFonteAvisada || ehCanal() || !isfinite(real) || real <= 1) return;
+  if (durFonteIdentidadeRejeitada || ehCanal() || !isfinite(real) || real <= 1) return;
   // Uma parte de um filme em partes e curta de proposito, e um arquivo aberto
   // pela lista "Arquivos desta fonte" (um especial, um OVA) foi escolha da
   // pessoa: nem aviso nem pulo (partes.h).
   if (partesAtiva()) return;
   { char alvoA[64]; alvoStream(alvoA, sizeof alvoA);
     if (partes_arquivo_de(alvoA, NULL)) return; }
-  { unsigned ver = cat_versao_episodios(), rev = cat_revisao();
-    if (!durFonteEsperadaOk || durFonteEsperadaVer != ver || durFonteEsperadaRev != rev) {
-      durFonteEsperadaOk = 1; durFonteEsperadaVer = ver; durFonteEsperadaRev = rev;
-      durFonteEsperadaCache = duracaoFonteEsperada(); } }
-  esperada = durFonteEsperadaCache;
-  if (esperada <= 0 || fabs(real - esperada) <= 600 ||
+  esperada = durFonteEsperadaLer();
+  // Do not let an old title-wide "keep runtime" preference approve another
+  // series. Stop before resume, scrobbling or checkpoint writes, on EVERY
+  // source, including manual choices and late metadata. The app can try a
+  // different candidate, but must never reconnect this rejected video.
+  if (player_duracao_longa_incompativel(real, esperada)) {
+    durFonteIdentidadeRejeitada = durFonteSessaoRejeitada = 1;
+    durFonteSkipEm = durFonteAcaoAte = toastAte = 0;
+    durFonteManter = 0;
+    video_parar(); comVideo = 0;
+    player_erro_fonte_motivo(i18n("This source does not match the selected title or episode."),
+        i18n("Playback stopped because its duration conflicts with this episode. Open Sources and try another source."));
+    printf("[fonte] identity rejected: runtime=%.0fs expected=%.0fs; stopped, progress blocked\n", real, esperada);
+    fflush(stdout);
+    return;
+  }
+  if (esperada > 0 && real >= 120 && fabs(real - esperada) <= 600) durFonteSessaoRejeitada = 0;
+  if (durFonteAvisada || esperada <= 0 || fabs(real - esperada) <= 600 ||
       !(real > esperada * 2 || real < esperada * .5)) return;
   durFonteAvisada = 1;
   durFonteCurta = real < esperada * .5;
@@ -3761,6 +3810,7 @@ static void durFonteAtualizar(double real, Uint32 agora) {
 // player_regra_concluiu com o estado do player: e o que as saidas chamam.
 // Duracao suspeita e sem marcador, quem mede o fim e a minutagem do catalogo.
 static int concluiuAgora(double cred) {
+  if (fonteIdentidadeRejeitada()) return 0;
   double cat = duracaoCatalogo();
   if (!(cred > 1.0) && player_duracao_suspeita(duracaoSeg, cat))
     return posSeg >= cat * 0.9;
@@ -3768,6 +3818,7 @@ static int concluiuAgora(double cred) {
 }
 
 int player_janela_proximo(double antecedencia) {
+  if (fonteIdentidadeRejeitada()) return 0;
   double posAntecipada = posSeg + antecedencia * player_velocidade_efetiva() / 100.0;
   // SEM A DURACAO DO VIDEO NAO SE DECIDE NADA. Log da 2.0.0: "creditos
   // RECUSADO: comecam em 1335s de 6840s" impresso ANTES de "abrir: url ao
@@ -4995,7 +5046,7 @@ void player_atualizar(float dt, Uint32 agora) {
     if (d > 1.0) {
       duracaoSeg = (float)d; duracaoReal = 1;
       durFonteAtualizar(d, agora);
-      if (durFonteForaCache) return;
+      if (durFonteForaCache || durFonteIdentidadeRejeitada) return;
     }
     durFonteContagem(agora);
     // MINIATURAS DO SEEKR: so com a duracao REAL (o servico escolhe a versao
@@ -5173,7 +5224,7 @@ void player_atualizar(float dt, Uint32 agora) {
   { int ok = fontePrincipal() && video_pronto() && video_ativo() && tocando && !scrubbing &&
              !saindo && !erroFonte && !esperandoFonte && !ehCanal() &&
              duracaoSeg >= 120.0f &&
-             (partesAtiva() || !player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo()));   // PRONTO do trailer (129 s) nao e deste titulo
+             (partesAtiva() || !(fonteIdentidadeRejeitada() || player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo())));   // PRONTO do trailer (129 s) nao e deste titulo
     static float tocouS, parcialSeek;
     static int scrubAnterior;
     const CatItem *cs = item();
@@ -5202,7 +5253,7 @@ void player_atualizar(float dt, Uint32 agora) {
       // Pausou (ou o video parou de andar): so fala se ha um start em pe.
       if (tocouS > 0.0f && cs && cs->imdb[0] && fontePrincipal() && video_pronto() && !ehCanal() &&
           duracaoSeg >= 120.0f && !scrubbing &&
-          (partesAtiva() || !player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo()))) {
+          (partesAtiva() || !(fonteIdentidadeRejeitada() || player_duracao_suspeita((double)duracaoSeg, duracaoCatalogo())))) {
         char id[64];
         if (epT >= 0 && epE > 0) snprintf(id, sizeof id, "%.*s:%d:%d", (int)strcspn(cs->imdb,":"), cs->imdb, epT, epE);
         else snprintf(id, sizeof id, "%s", cs->imdb);

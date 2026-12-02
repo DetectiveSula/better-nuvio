@@ -8,7 +8,7 @@
 #include <pthread.h>
 
 typedef unsigned Uint32;
-static int durFonteAvisada, durFontePulou, durFonteCurta, durFonteForaCache;
+static int durFonteAvisada, durFontePulou, durFonteCurta, durFonteForaCache, durFonteIdentidadeRejeitada, durFonteSessaoRejeitada;
 static int durFonteEsperadaOk, durFonteManter, tentativaN = 1, comVideo = 1;
 static unsigned durFonteEsperadaVer, durFonteEsperadaRev, durFonteAcaoAte, toastAte;
 static unsigned durFonteSkipEm, loadEm;
@@ -44,6 +44,9 @@ static void video_parar(void) { stopped++; }
 static void player_erro_fonte_motivo(const char *t, const char *h) {
   failed = 1; snprintf(title, sizeof title, "%s", t); snprintf(hint, sizeof hint, "%s", h);
 }
+static int player_fonte_identidade_rejeitada(void) { return durFonteIdentidadeRejeitada; }
+static double fonteFalhaPos;
+int player_duracao_longa_incompativel(double r, double e) { return e > 0 && r > e * 2 && r - e > 600; }
 static int player_fonte_fora_cache(void) { return durFonteForaCache; }
 static const char *player_id_canal(void) { return ""; }
 static int player_aberto(void) { return 1; }
@@ -52,6 +55,7 @@ static int video_reconectando(void) { return reconnecting; }
 int stream_atual(void) { return current; }
 const Stream *stream_item(int i) { return i >= 0 && i < n ? &lista[i] : NULL; }
 int stream_automatico_excluir(int i) { int fresh = !excluded[i]; excluded[i] = 1; return fresh; }
+int stream_identidade_rejeitar(int i) { return stream_automatico_excluir(i); }
 int stream_proxima_vod(int i) { (void)i; for (int k = 0; k < n; k++) if (!excluded[k]) return k; return -1; }
 void fontefalha_provedor_recusado(FonteFalhaSessao *s, int i) { (void)s; refused = i; }
 int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g) { (void)s; (void)g; return 1; }
@@ -61,7 +65,7 @@ static int nv_res_tem(const char *s, const char *part) { return strstr(s, part) 
 #include "decision.c"
 
 static void reset(void) {
-  durFonteAvisada = durFontePulou = durFonteCurta = durFonteForaCache = 0;
+  durFonteAvisada = durFontePulou = durFonteCurta = durFonteForaCache = durFonteIdentidadeRejeitada = 0;
   durFonteEsperadaOk = durFonteManter = durFonteSkipEm = 0;
   durFonteAcaoAte = toastAte = 0;
   stopped = failed = requested = reconnecting = kept = parts = 0;
@@ -108,5 +112,18 @@ int main(void) {
   durFonteAtualizar(30, 100); tentarProximaFonteVOD();
   assert(refused == DEBRID_TB && requested == 1);
   assert(excluded[0] && excluded[1] && !excluded[2]);
+  // The live Teen Titans reproduction: never reconnect a rejected source,
+  // never exclude the entire AIO provider, and preserve the error at exhaustion.
+  reset(); expected = 660; durFonteAtualizar(1385, 100);
+  assert(durFonteIdentidadeRejeitada && stopped && failed && !comVideo);
+  assert(strstr(title, "selected title or episode"));
+  fonteFalhaPos = 202; reconnecting = 1; tentarProximaFonteVOD();
+  assert(requested == 1 && excluded[0] && !excluded[1] && fonteFalhaPos == -1);
+  reset(); fonteVODTentativas = VOD_FONTE_MAX_TENTATIVAS;
+  durFonteAtualizar(1385, 100); tentarProximaFonteVOD();
+  assert(!requested && !fonteVODAutomatica && failed && stopped);
+  fonteVODTentativas = 0;
+  reset(); kept = 1; tentativaN = 0; durFonteAtualizar(1385, 11100);
+  assert(durFonteIdentidadeRejeitada && stopped && failed);
   puts("PASS: auto warning clips stop; manual and kept clips play; provider alternatives preserved");
 }

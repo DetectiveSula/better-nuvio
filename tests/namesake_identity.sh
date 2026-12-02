@@ -11,7 +11,7 @@ cc "${flags[@]}" tests/namesake_playback.c src/catalogo.c src/proximo.c -o "$wor
 "$work/episodes"
 cc "${flags[@]}" tests/namesake_idbase.c -o "$work/idbase"
 "$work/idbase"
-for script in aio_stream_identity stream_identity namesake_metadata namesake_navigation metaprov mapa progresso syncprog proximo \
+for script in player_namesake_runtime player_foracache aio_stream_identity stream_identity namesake_metadata namesake_navigation metaprov mapa progresso syncprog proximo \
               addons_tmdb_imdb fontecache_vod title_identity524 detalheanime trakt_episode_identity_512; do
   bash "tests/$script.sh"
 done

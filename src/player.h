@@ -83,6 +83,9 @@ float player_base_legenda(float baseNormal, int cartaoProximoNoAr);
 // A duracao do pipeline e menos de um terco da minutagem do catalogo (>= 15
 // min): ela nao descreve este episodio e a estimativa de fim nao pode usa-la.
 int player_duracao_suspeita(double durSeg, double catSeg);
+// Negative runtime evidence; absent metadata and ordinary double episodes pass.
+int player_duracao_longa_incompativel(double real, double expected);
+int player_fonte_identidade_rejeitada(void);
 
 // O EPISODIO CONTA COMO ASSISTIDO AO SAIR? — issue #100.
 //

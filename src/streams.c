@@ -444,7 +444,7 @@ void stream_filtro_atualizar(void) {
   pthread_mutex_unlock(&verTrava);
 }
 int stream_filtro_permite(const Stream *s) {
-  if (!s) return 0;
+  if (!s || s->identidadeRejeitada) return 0;
   if (!fontefalha_filtro_ativo()) return 1;
   FonteFiltroConfig cfg; FonteFiltroDados dados;
   fontefalha_filtro(&cfg); stream_filtro_dados(s, &dados);
@@ -468,7 +468,7 @@ int stream_filtro_bloqueou(void) {
 static int tvEscondida(int i);
 enum { MOT_FICA, MOT_EXCLUIDA, MOT_FILTRO, MOT_FORA_CACHE, MOT_CACHE_INDEFINIDO, MOT_INFORMATIVA, MOT_DECODER, MOT_MORTA, MOT_N };
 static int motivoForaDoAuto(int i, const FonteFiltroConfig *filtro) {
-  if (automaticaExcluida(i)) return MOT_EXCLUIDA;
+  if (lista[i].identidadeRejeitada || automaticaExcluida(i)) return MOT_EXCLUIDA;
   if (i < 0 || i >= n) return MOT_FICA;
   if (!canalFolha && (filtro ? !fontefiltro_permite(filtro, &lista[i].filtro) : !stream_filtro_permite(&lista[i]))) return MOT_FILTRO;
   if (!canalFolha && tvEscondida(i)) return MOT_FILTRO;
@@ -501,6 +501,18 @@ int stream_automatico_excluir(int indice) {
   }
   pthread_mutex_unlock(&autoExclTrava);
   return resultado;
+}
+int stream_identidade_rejeitar(int indice) {
+  int changed = 0;
+  pthread_mutex_lock(&verTrava);
+  if (indice >= 0 && indice < n && !lista[indice].identidadeRejeitada) {
+    lista[indice].identidadeRejeitada = 1;
+    changed = 1;
+    atomic_fetch_add(&folhaRevisao, 1);
+  }
+  pthread_mutex_unlock(&verTrava);
+  if (changed) stream_automatico_excluir(indice);
+  return changed;
 }
 // IRMAS DE UMA FONTE QUE O PLAYER NAO CONSEGUIU ABRIR. Nos logs do .tpk 1.6.0
 // (10384, 10406, 10414, 10417) o automatico escolhia "4KHDHub 4K", o player
@@ -1877,7 +1889,7 @@ static int verificarUma(int i, Conferencia *c) {
     pthread_mutex_unlock(&verTrava);
     return 0;
   }
-  if (!fontefiltro_permite(&c->filtro, &lista[i].filtro) || (!lista[i].filtro.naoVod && streamForaCache(&lista[i])) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
+  if (lista[i].identidadeRejeitada || !fontefiltro_permite(&c->filtro, &lista[i].filtro) || (!lista[i].filtro.naoVod && streamForaCache(&lista[i])) || excedeDecoder(&lista[i]) || fontesmortas_idade(&lista[i]) >= 0) {
     pthread_mutex_unlock(&verTrava); return 0;
   }
   snprintf(url, sizeof url, "%s", lista[i].url);
@@ -2363,6 +2375,7 @@ static int falhaCandidatas(unsigned geracao, int escolhida, int primeira, FonteF
       pref = q; grp[q] = 0;
       excl[q] = primeira ? 0 : (unsigned char)(s->urlP2P || excedeDecoder(s));
     }
+    if (s->identidadeRejeitada) excl[q] = 1;
     rk[q] = fonteregra_ordem_rank(s->provedor);
     if (!excl[q]) livres++;
   }
@@ -3612,6 +3625,7 @@ static int chipsOk(int i) {
   return 1;
 }
 static int passaChips(int i) {
+  if (lista[i].identidadeRejeitada) return 0;
   if (!canalFolha && !stream_filtro_permite(&lista[i])) return 0;
   if (!canalFolha && cacheOcultarConfirmada(&lista[i])) return 0;
   return chipsOk(i);

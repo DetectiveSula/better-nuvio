@@ -21,6 +21,8 @@
 // A lista cresce conforme a resposta dos addons; a UI virtualiza as linhas.
 
 typedef struct Stream {
+  // Request-local negative identity evidence; never infer this from a name.
+  int identidadeRejeitada;
   char rotulo[192];     // Nome curto da fonte
   char provedor[96];
   // Origem real da instancia do addon, sem URL/token nem inferencia pelo nome.
@@ -157,6 +159,8 @@ void stream_filtro_dados(const Stream *fonte, FonteFiltroDados *saida);
 void stream_filtro_tipo(const char *tipo);
 void stream_filtro_atualizar(void);
 int stream_filtro_permite(const Stream *fonte);
+// Hide a proven mismatched candidate from the sheet and every resolver.
+int stream_identidade_rejeitar(int indice);
 int stream_filtro_bloqueou(void);
 void stream_definir_atual(int indice);
 int stream_atual(void);
