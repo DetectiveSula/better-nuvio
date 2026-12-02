@@ -214,7 +214,7 @@ int main(void) {
     cat_definir_tudo(&m, 1, NULL, 0); idx = 0;
     carro = 0; saindo = 0; nivel = 0; pessoaAberta = 0; maisAcoes = 1;
     assert(temExplorar() && temMais());
-    assert(nBotoesTodos() == 5 + temInicio() + temLembrar());
+    assert(nBotoesTodos() == 5 + temInicio());
     assert(acaoEm(nBotoesTodos() - 1) == ACAO_MAIS);
     for (i = 0; i < nBotoesTodos(); i++) {
       int ac = acaoEm(i);

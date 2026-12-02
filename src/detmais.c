@@ -23,6 +23,8 @@
 
 static int visto;
 void detmais_assistido(int value) { visto = value != 0; }
+static int lembLigado, lembFilme;
+void detmais_lembrete(int ligado, int filme) { lembLigado = ligado != 0; lembFilme = filme != 0; }
 
 static int aberto, n, foco, okArmado;
 static int linhas[DMAIS_N];
@@ -50,6 +52,7 @@ const char *detmais_rotulo(int acao) {
     case DMAIS_ASSISTIDO: return visto ? "Desmarcar como assistido" : "Marcar como assistido";
     case DMAIS_FONTES: return "Fontes";
     case DMAIS_TRAILER:    return "Assistir trailer";
+    case DMAIS_LEMBRAR:    return lembLigado ? "Remover lembrete" : lembFilme ? "Avisar quando sair" : "Lembrar-me";
     case DMAIS_EXPLORAR:   return "Explorar a partir daqui";
     case DMAIS_ARTE:       return "Trocar arte";
     case DMAIS_RECOMENDAR: return "Recomendar a um amigo";
@@ -64,6 +67,7 @@ const char *detmais_icone(int acao) {
     case DMAIS_ASSISTIDO: return visto ? "visto" : "naovisto";
     case DMAIS_FONTES: return "fontes";
     case DMAIS_TRAILER:    return "aj_clapperboard";
+    case DMAIS_LEMBRAR:    return lembLigado ? "sino" : "aj_bell";
     case DMAIS_EXPLORAR:   return "aj_compass";
     case DMAIS_ARTE:       return "arte";
     case DMAIS_RECOMENDAR: return "recomendar";

@@ -650,10 +650,13 @@ int main(int argc, char **argv) {
     assert(temLembrar());
     maisAcoes = 1; botao = 1 + (temInicio() ? 1 : 0);
     SDL_Delay(450); quadros(40); gravar("movie-alert-rest");
-    int lemb = -1;
-    for (int i = 0; i < nBotoes(); i++) if (acaoEm(i) == ACAO_LEMBRAR) lemb = i;
-    assert(lemb >= 0); botao = lemb; quadros(40); gravar("movie-alert-focus");
-    agenda_filme_alternar(IMDB_FILME, itens[1].titulo, itens[1].poster);
+    // The bell lives in the "..." island now (owner, 02/12/2026).
+    for (int i = 0; i < nBotoes(); i++) assert(acaoEm(i) != ACAO_LEMBRAR);
+    { int d[DMAIS_N]; maisDisponiveis(d); assert(d[DMAIS_LEMBRAR]);
+      detmais_abrir(d); assert(detmais_acao(1) == DMAIS_LEMBRAR || detmais_acao(0) == DMAIS_LEMBRAR); }
+    botao = nBotoesTodos() - 1; quadros(40); gravar("movie-alert-focus");
+    detmais_zerar();
+    executarMais(DMAIS_LEMBRAR); assert(agenda_lembrete(IMDB_FILME));
     quadros(40); gravar("movie-alert-active");
     // Feed the real persisted available state, as the worker publishes it.
     char registro[2600], nome[64];
