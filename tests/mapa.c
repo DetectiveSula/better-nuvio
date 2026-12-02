@@ -140,7 +140,7 @@ static void testarVizinhanca(void) {
   pool[5] = cand("Prisoners", 2013, "Crime", NULL, NULL, 6);   // o proprio foco nunca volta
   amg[0].obra = pool[2].obra; snprintf(amg[0].quem, sizeof amg[0].quem, "Ana");   // ja usado acima
   amg[1].obra = pool[3].obra; snprintf(amg[1].quem, sizeof amg[1].quem, "Bia");
-  visto = mapa_hash_titulo("Sicario");
+  visto = mapa_hash_obra(&pool[0].obra);
   memset(&e, 0, sizeof e);
   e.foco = &foco;
   e.pool = pool; e.nPool = 6;
@@ -312,7 +312,8 @@ int main(void) {
   assert(mapa_tema_nome("wormhole") == NULL);   // sem traducao: nao vira tema
 
   // Titulo ja comecado fora das sementes nao vira ponte.
-  { unsigned v = mapa_hash_titulo("A Origem");
+  { MapaObra seen = {0}; seen.tmdb = 27205; strcpy(seen.tipo, "movie");
+    unsigned v = mapa_hash_obra(&seen);
     mapa_cruzar(s, 3, cred, 1, &v, 1, &m);
     for (i = 0; i < m.nPontes; i++) assert(strcmp(m.pontes[i].obra.titulo, "A Origem"));
     for (i = 0; i < m.nSorte; i++) assert(strcmp(m.sorte[i].titulo, "A Origem")); }

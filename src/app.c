@@ -4188,11 +4188,7 @@ static void abrirPessoa(const SpotPedido *pp) {
   // titulo, entao abre a do primeiro titulo pelo qual ela e conhecida.
   // No catalogo ja abre agora; fora dele a descoberta busca o meta e
   // trocaDeTituloSeSolicitada mostra a pessoa quando a pagina abrir.
-  { int i, idx = -1;
-    for (i = 0; i < cat_n() && idx < 0; i++) {
-      const CatItem *ci = cat_item(i);
-      if (ci && ci->tmdb == p.tituloTmdb && strcmp(ci->tipo, "channel")) idx = i;
-    }
+  { int idx = cat_indice_por_tmdb_tipo(p.tituloTmdb, p.tituloTipo);
     if (idx >= 0) { abrirPorIndice(idx); detail_mostrar_pessoa(p.tmdb, p.nome, p.arte); }
     else if (p.tituloTmdb > 0) {
       spotPessoaDepois = p;

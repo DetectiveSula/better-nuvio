@@ -154,6 +154,23 @@ int js_cadeia(const char *p, char *dst, size_t tam) {
   if (!p || tam == 0) return 0;
   return lerTextoEm(p, p + strlen(p), dst, tam);
 }
+int js_identificador_em(const char *p, const char *fim, char *dst, size_t tam) {
+  const char *end;
+  if (!p || !fim || !dst || !tam || p >= fim || *p != '"') return 0;
+  dst[0] = 0;
+  end = fimTextoEm(p, fim);
+  if (!end || (size_t)(end - p - 1) >= tam) return 0;
+  for (const char *q = p + 1; q < end; q++) {
+    if ((unsigned char)*q < 32) return 0;
+    if (*q != '\\') continue;
+    q++;
+    if (strchr("bfnrt", *q)) return 0;
+    if (*q == 'u' && end - q > 4 && q[1] == '0' && q[2] == '0' &&
+        q[3] >= '0' && q[3] <= '1') return 0;
+  }
+  if (end == p + 1) return 1;
+  return lerTextoEm(p, end + 1, dst, tam);
+}
 
 int js_texto(const char *ini, const char *fim, const char *chave,
              char *dst, size_t tam) {
@@ -335,13 +352,11 @@ int js_texto_raiz(const char *corpo, const char *chave, char *dst, size_t tam) {
 // fileira saia batizada de "Skip", "Genre" ou "Search", que sao os nomes dos
 // EXTRAS (skip e o de paginacao do Stremio). Foi esse rotulo que fez o relato
 // da issue #24 parecer "catalogo que so responde com parametro".
-int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
-                     char *dst, size_t tam) {
+const char *js_valor_raiz_em(const char *ini, const char *fim, const char *chave) {
   const char *p;
   size_t nChave;
   int prof = 0;
-  if (!ini || !chave || !dst || tam == 0) return 0;
-  dst[0] = 0;
+  if (!ini || !chave) return NULL;
   if (!fim) fim = ini + strlen(ini);
   nChave = strlen(chave);
   if (fim <= ini) return 0;
@@ -357,9 +372,7 @@ int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
         const char *v = pulaEm(q + 1, fim);
         if (v >= fim || *v != ':') { p = q; continue; }
         v = pulaEm(v + 1, fim);
-        // Valor nao-string (numero, null, objeto) devolve 0 em vez de meia
-        // leitura: quem chama decide o que fazer com a ausencia.
-        return lerTextoEm(v, fim, dst, tam);
+        return v < fim ? v : NULL;
       }
       p = q;
       continue;
@@ -368,6 +381,16 @@ int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
     else if (*p == '}' || *p == ']') { prof--; if (prof <= 0) break; }
   }
   return 0;
+}
+
+int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
+                     char *dst, size_t tam) {
+  const char *v;
+  if (!dst || !tam) return 0;
+  dst[0] = 0;
+  v = js_valor_raiz_em(ini, fim, chave);
+  if (!v) return 0;
+  return lerTextoEm(v, fim ? fim : ini + strlen(ini), dst, tam);
 }
 
 // The shared lightweight field reader is intentionally permissive. Snapshot
@@ -419,5 +442,9 @@ static int jsonValor(const char **p, int depth) {
 int js_array_valido(const char *s) {
   if (!s) return 0;
   jsonEspaco(&s); if (*s != '[' || !jsonValor(&s, 0)) return 0;
+  jsonEspaco(&s); return !*s;
+}
+int js_documento_valido(const char *s) {
+  if (!s || !jsonValor(&s, 0)) return 0;
   jsonEspaco(&s); return !*s;
 }

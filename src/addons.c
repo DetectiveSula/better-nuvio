@@ -6,6 +6,7 @@
 #include "idioma.h"
 #include "linguas.h"
 #include "streams.h"
+#include "streamidentity.h"
 #include "livetv_regras.h"
 #include "debrid.h"
 #include "perfisessao.h"
@@ -2476,6 +2477,7 @@ typedef struct {
   int    idx;                 // qual addon
   Stream *achados;
   int    n;
+  int identidadeRejeitada;
   int    respondeu;           // 1 = veio corpo (mesmo com 0 fontes)
   unsigned ms;                // do disparo da consulta ate a resposta (addonstats)
 } BaldeFonte;
@@ -2506,6 +2508,7 @@ typedef struct {
   int instalados, comFonte, ligadosComFonte;   // da lista
   int consultados, responderam, semResposta, comFontes;   // da consulta
   int extraIncompleta;
+  int identidadeRejeitada;
   char mudo[64], vazio[64];   // um nome de exemplo de cada, para o singular
 } Resumo;
 static Resumo resumo;
@@ -2593,7 +2596,7 @@ static int tmdbParaImdb(const char *id, const char *tipo, char *dst, size_t n) {
              serie ? "tv" : "movie", num, chave);
     resp = rede_baixar(url, 8);
     if (!resp) return 0;   // falha de rede nao vira memoria: tenta na proxima busca
-    if (!js_texto(resp, resp + strlen(resp), "imdb_id", tt, sizeof tt) || strncmp(tt, "tt", 2)) tt[0] = 0;
+    if (!js_texto_raiz(resp, "imdb_id", tt, sizeof tt) || strncmp(tt, "tt", 2)) tt[0] = 0;
     free(resp);
     pthread_mutex_lock(&trava);
     memo[memoProx].num = num; memo[memoProx].serie = serie;
@@ -2823,7 +2826,7 @@ typedef struct {
   int prazoS, ac, nExtra, xi;
   char extra[ARM_COLS + 1][ARM_ALT_TAM];
   Stream *l;
-  int n, respondeu;
+  int n, respondeu, identidadeRejeitada;
 } IdsExtras;
 static int arrayDeFontesCompleto(const char *corpo);
 static void *fioIdsExtras(void *u) {
@@ -2845,7 +2848,9 @@ static void *fioIdsExtras(void *u) {
     if (!cx) continue;
     if (x->c->congelada && !arrayDeFontesCompleto(cx)) { free(cx); continue; }
     x->respondeu = 1;
-    nx = stream_extrair(cx, x->a->nome, &ax);
+    int conflict = 0;
+    nx = stream_pedido_extrair_estado(cx, x->a->nome, x->c->id, x->extra[x->xi], x->c->tipo, &ax, &conflict);
+    x->identidadeRejeitada |= conflict;
     free(cx);
     if (nx > 0) {
       Stream *tmp = realloc(x->l, sizeof(Stream) * (size_t)(x->n + nx));
@@ -2959,7 +2964,7 @@ static void *fioFontes(void *u) {
     }
     if (c->congelada && corpo && !arrayDeFontesCompleto(corpo)) { free(corpo); corpo = NULL; }
     achados = NULL; n = 0;
-    if (corpo) n = stream_extrair(corpo, origem->nome, &achados);
+    if (corpo) n = stream_pedido_extrair_estado(corpo, origem->nome, c->id, primario, t1, &achados, &c->baldes[meu].identidadeRejeitada);
     // Retry the remaining type names after an empty or failed response.
     //
     // MEDIDO em 18/09 contra o addon de um relato ("canal aparece no guia e nao
@@ -3006,7 +3011,7 @@ static void *fioFontes(void *u) {
       if (c->congelada && alt && !arrayDeFontesCompleto(alt)) { free(alt); alt = NULL; }
       if (alt) {
         Stream *a2 = NULL;
-        int n2 = stream_extrair(alt, origem->nome, &a2);
+        int n2 = stream_pedido_extrair(alt, origem->nome, c->id, primario, t2, &a2);
         // O segundo so substitui o primeiro quando traz fonte, ou quando o
         // primeiro nem respondeu: um 404 no segundo nome nao apaga o "respondeu
         // vazio" do primeiro, que e o que a mensagem de erro vai citar.
@@ -3032,6 +3037,7 @@ static void *fioFontes(void *u) {
       else fioIdsExtras(&ex);
       if (consultaCancelada(c)) { free(ex.l); free(corpo); free(achados); return NULL; }
       { int novos = idsExtrasJuntar(&ex, &achados, &n);
+        c->baldes[meu].identidadeRejeitada |= ex.identidadeRejeitada;
         if (novos > 0) printf("[addons] %s: +%d fontes pelos ids do mesmo titulo\n", origem->nome, novos); }
       if (!corpo && ex.respondeu) corpo = strdup("{\"streams\":[]}");
     }
@@ -3455,6 +3461,7 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
       if (rs) {
         const char *nome = c.origens[c.baldes[q].idx].nome;
         rs->consultados++;
+        rs->identidadeRejeitada |= c.baldes[q].identidadeRejeitada;
         if (!c.baldes[q].respondeu) {
           if (!rs->semResposta++) snprintf(rs->mudo, sizeof rs->mudo, "%s", nome);
         } else if (k > 0) rs->comFontes++;
@@ -3650,7 +3657,7 @@ int addons_consulta_filme(const AddonsConsulta *c, const char *id,
     if (medida.limitado || !arrayDeFontesCompleto(corpo)) { free(corpo); resultado = -1; continue; }
     Stream *fontes = NULL;
     debrid_contexto_entrar(&c->debrid);
-    int n = stream_extrair(corpo, a->nome, &fontes), disponivel = 0;
+    int n = stream_pedido_extrair(corpo, a->nome, id, id, "movie", &fontes), disponivel = 0;
     free(corpo);
     for (int k = 0; k < n; k++) if (stream_fonte_disponivel(&fontes[k])) { disponivel = 1; break; }
     debrid_contexto_sair();
@@ -3844,7 +3851,9 @@ int addons_motivo_vazio(char *dst, unsigned n) {
   if (!dst || !n || !r->valido) return 0;
   PlugResumo plugins;
   plugins_resumo(alvoId, alvoTipo, &plugins);
-  if (plugins.enfileirados && !r->comFontes)
+  if (r->identidadeRejeitada && !r->comFontes && !canal)
+    snprintf(dst, n, "%s", i18n("Streams did not match the selected title or episode. Try another source or reload."));
+  else if (plugins.enfileirados && !r->comFontes)
     snprintf(dst, n, i18n("Plugins não encontraram fontes (%d de %d scrapers verificados)"),
              plugins.terminados, plugins.enfileirados);
   // Other extra providers are absent from the Stremio summary. Let callers

@@ -311,6 +311,8 @@ int cat_copiar_por_id(const char *id, const char *tipo, CatItem *saida);
 // Como a busca por IMDb, mas exige um tipo certo (movie/series/show).
 // Nao reutiliza uma copia de filme para um pedido de serie do mesmo id.
 int cat_indice_por_imdb_tipo(const char *imdb, const char *tipo);
+// TMDB numeric IDs are unique only within movie or TV, never across both.
+int cat_indice_por_tmdb_tipo(long tmdb, const char *tipo);
 // Tipo explicito e sem conflito entre as copias do mesmo titulo. Copia sob
 // a trava; desconhecido ou filme/serie contraditorios devolvem 0.
 int cat_tipo_confirmado_por_id(const char *id, char *tipo, unsigned tam);

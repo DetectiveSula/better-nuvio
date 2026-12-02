@@ -557,12 +557,16 @@ static char *fichaBuscar(const char *tipo, const char *id) {
         time(NULL) - fichas[i].quando < TK_FICHA_TTL_S)
       r = strdup(fichas[i].corpo);
   pthread_mutex_unlock(&fichaTrava);
+  if (r && !metaprov_meta_confere(r, !strcmp(tipo, "cinemeta-series") ? "series" : tipo, id)) {
+    free(r); r = NULL;
+  }
   return r;
 }
 static void fichaGuardar(const char *tipo, const char *id, const char *corpo) {
   char k[64], *c;
   int i;
-  if (!corpo || strlen(corpo) > TK_FICHA_BYTES) return;
+  if (!corpo || strlen(corpo) > TK_FICHA_BYTES ||
+      !metaprov_meta_confere(corpo, !strcmp(tipo, "cinemeta-series") ? "series" : tipo, id)) return;
   c = strdup(corpo);
   if (!c) return;
   fichaChave(k, sizeof k, tipo, id);
@@ -748,6 +752,7 @@ static int enfeitar(CatItem *d, const char *tipo, uint64_t sessao) {
       // duracao na primeira volta sem rede; a memoria e a rede a renovam.
       fichaChave(dk, sizeof dk, tipo, serie);
       corpo = fichameta_ler(dk, 6 * 3600);
+      if (corpo && !metaprov_meta_confere(corpo, tipo, serie)) { free(corpo); corpo = NULL; }
       if (corpo) fichaGuardar(tipo, serie, corpo);
     }
     deCache = corpo != NULL;

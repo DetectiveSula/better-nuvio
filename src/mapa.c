@@ -4,6 +4,7 @@
 //   3. o que tem estado: sementes do fio principal, o fio do TMDB e o cache.
 #include "mapa.h"
 #include "js.h"
+#include "idbase.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -393,10 +394,55 @@ unsigned mapa_hash_titulo(const char *t) {
   return h;
 }
 
+static long obraTmdb(const MapaObra *o) {
+  return !strncmp(o->imdb, "tmdb:", 5) ? atol(o->imdb + 5) : o->tmdb;
+}
+
+int mapa_mesma_obra(const MapaObra *a, const MapaObra *b) {
+  char ai[96], bi[96];
+  long at, bt;
+  if (!a || !b || strcmp(a->tipo, b->tipo)) return 0;
+  idbase_copiar(a->imdb, ai, sizeof ai);
+  idbase_copiar(b->imdb, bi, sizeof bi);
+  at = obraTmdb(a); bt = obraTmdb(b);
+  if (at && bt && at != bt) return 0;
+  // Two conflicting IMDb (or provider) IDs cannot be made equal by a cached
+  // TMDB mapping. Comparing the namespace also avoids IMDb/TMDB collisions.
+  if (ai[0] && bi[0]) {
+    size_t an = strcspn(ai, ":"), bn = strcspn(bi, ":");
+    int sameNamespace = (idbase_e_imdb(ai) && idbase_e_imdb(bi)) ||
+      (ai[an] == ':' && bi[bn] == ':' && an == bn && !strncmp(ai, bi, an));
+    if (sameNamespace && strcmp(ai, bi)) return 0;
+    if (!strcmp(ai, bi)) return 1;
+  }
+  return at && bt && at == bt;
+}
+
+int mapa_obra_confere(const MapaObra *o, const char *id, long tmdb, const char *tipo) {
+  MapaObra b = {0};
+  snprintf(b.imdb, sizeof b.imdb, "%s", id ? id : "");
+  snprintf(b.tipo, sizeof b.tipo, "%s", tipo ? tipo : "");
+  b.tmdb = tmdb;
+  return mapa_mesma_obra(o, &b);
+}
+
+unsigned mapa_hash_obra(const MapaObra *o) {
+  char key[256], id[96];
+  unsigned h = 2166136261u;
+  long tmdb = obraTmdb(o);
+  idbase_copiar(o->imdb, id, sizeof id);
+  if (tmdb) snprintf(key, sizeof key, "%s/tmdb:%ld", o->tipo, tmdb);
+  else if (id[0]) snprintf(key, sizeof key, "%s/%s", o->tipo, id);
+  // Unidentified artwork may be cached, but is never an identity match. Keep
+  // the release year here so remakes don't share even that provisional cache.
+  else snprintf(key, sizeof key, "%s/unresolved/%d/%s", o->tipo, o->ano, o->titulo);
+  for (const unsigned char *p = (const unsigned char *)key; *p; p++) { h ^= *p; h *= 16777619u; }
+  return h ? h : 1;
+}
+
 static long long chaveObra(const MapaObra *o) {
   if (o->tmdb > 0) return (long long)o->tmdb * 2 + (!strcmp(o->tipo, "series") ? 1 : 0);
-  if (o->catIndice >= 0) return -1 - (long long)o->catIndice;
-  return -(long long)mapa_hash_titulo(o->titulo) - 100000000LL;
+  return -(long long)mapa_hash_obra(o) - 1;
 }
 
 static int popcount(unsigned v) { int n = 0; while (v) { n += v & 1u; v >>= 1; } return n; }
@@ -484,10 +530,10 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
     for (j = 0; j < s[i].nRec; j++) {
       const MapaRec *r = &s[i].rec[j];
       long long ch = chaveObra(&r->o);
-      unsigned h = mapa_hash_titulo(r->o.titulo);
+      unsigned h = mapa_hash_obra(&r->o);
       int v;
       for (v = 0; v < n; v++)
-        if (chaveObra(&s[v].obra) == ch || mapa_hash_titulo(s[v].obra.titulo) == h) break;
+        if (mapa_mesma_obra(&s[v].obra, &r->o)) break;
       if (v < n) continue;
       for (v = 0; v < nVistos; v++) if (vistos[v] == h) break;
       if (v < nVistos) continue;
@@ -614,10 +660,10 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
           if (cred[k].pessoa != f->id) continue;
           for (q = 0; q < cred[k].n && !f->temProxima; q++) {
             long long ch = chaveObra(&cred[k].obras[q]);
-            unsigned h = mapa_hash_titulo(cred[k].obras[q].titulo);
+            unsigned h = mapa_hash_obra(&cred[k].obras[q]);
             int v, visto = 0;
             for (v = 0; v < n; v++)
-              if (chaveObra(&s[v].obra) == ch || mapa_hash_titulo(s[v].obra.titulo) == h) visto = 1;
+              if (mapa_mesma_obra(&s[v].obra, &cred[k].obras[q])) visto = 1;
             for (v = 0; v < nVistos; v++) if (vistos[v] == h) visto = 1;
             for (v = 0; v < m->nPontes; v++) if (chaveObra(&m->pontes[v].obra) == ch) visto = 1;
             if (!visto) { f->proxima = cred[k].obras[q]; f->temProxima = 1; }
@@ -740,7 +786,7 @@ typedef struct { long long ch[VIZ_USADOS]; unsigned h[VIZ_USADOS]; int n; } VizU
 
 static int vizJa(const VizUsados *u, const MapaObra *o) {
   long long ch = chaveObra(o);
-  unsigned h = mapa_hash_titulo(o->titulo);
+  unsigned h = mapa_hash_obra(o);
   int i;
   for (i = 0; i < u->n; i++) if (u->ch[i] == ch || u->h[i] == h) return 1;
   return 0;
@@ -749,7 +795,7 @@ static int vizJa(const VizUsados *u, const MapaObra *o) {
 static void vizMarca(VizUsados *u, const MapaObra *o) {
   if (u->n >= VIZ_USADOS) return;
   u->ch[u->n] = chaveObra(o);
-  u->h[u->n] = mapa_hash_titulo(o->titulo);
+  u->h[u->n] = mapa_hash_obra(o);
   u->n++;
 }
 
@@ -762,7 +808,7 @@ static int vizPoe(const MapaVizEntrada *e, MapaVizGrupo *g, VizUsados *u,
   it = &g->itens[g->n++];
   it->obra = *o;
   snprintf(it->motivo, sizeof it->motivo, "%s", motivo ? motivo : "");
-  h = mapa_hash_titulo(o->titulo);
+  h = mapa_hash_obra(o);
   it->visto = 0;
   for (i = 0; i < e->nVistos; i++) if (e->vistos[i] == h) { it->visto = 1; break; }
   vizMarca(u, o);
@@ -799,7 +845,7 @@ void mapa_vizinhos_montar(const MapaVizEntrada *e, MapaVizinhos *v) {
   u.n = 0;
   v->foco = f->obra;
   vizMarca(&u, &f->obra);
-  { unsigned h = mapa_hash_titulo(f->obra.titulo);
+  { unsigned h = mapa_hash_obra(&f->obra);
     for (i = 0; i < e->nVistos; i++) if (e->vistos[i] == h) v->focoVisto = 1; }
   for (i = 0; i < f->nGen && i < 3; i++) {
     size_t n = strlen(v->generos);
@@ -1209,7 +1255,8 @@ static void generosLocais(const char *g, MapaSemente *s) {
 
 static void obraDoItem(const CatItem *ci, int indice, MapaObra *o) {
   memset(o, 0, sizeof *o);
-  snprintf(o->imdb, sizeof o->imdb, "%s", !strncmp(ci->imdb, "tt", 2) ? ci->imdb : "");
+  idbase_copiar(ci->imdb, o->imdb, sizeof o->imdb);
+  o->tmdb = ci->tmdb;
   if (!strncmp(ci->imdb, "tmdb:", 5)) o->tmdb = atol(ci->imdb + 5);
   snprintf(o->tipo, sizeof o->tipo, "%s", !strcmp(ci->tipo, "series") ? "series" : "movie");
   copiaLimpa(o->titulo, sizeof o->titulo, ci->titulo);
@@ -1259,12 +1306,16 @@ static int itemPorImdb(const char *imdb) {
   return -1;
 }
 
-static int jaTem(const MapaSemente *s, int n, const char *imdb, const char *titulo) {
+static unsigned hashItem(const CatItem *ci) {
+  MapaObra o;
+  obraDoItem(ci, -1, &o);
+  return mapa_hash_obra(&o);
+}
+
+static int jaTem(const MapaSemente *s, int n, const char *imdb, long tmdb, const char *tipo) {
   int i;
-  unsigned h = mapa_hash_titulo(titulo);
   for (i = 0; i < n; i++) {
-    if (imdb && imdb[0] && !strcmp(s[i].obra.imdb, imdb)) return 1;
-    if (titulo && titulo[0] && mapa_hash_titulo(s[i].obra.titulo) == h) return 1;
+    if (mapa_obra_confere(&s[i].obra, imdb, tmdb, tipo)) return 1;
   }
   return 0;
 }
@@ -1291,13 +1342,13 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
     const char *id = regs[i].contentId;
     int idx, origem;
     if (strncmp(id, "tt", 2) && strncmp(id, "tmdb:", 5)) continue;
-    if (jaTem(s, n, id, NULL)) continue;
+    if (jaTem(s, n, id, 0, regs[i].tipo)) continue;
     origem = (regs[i].durSeg > 0 && regs[i].posSeg / regs[i].durSeg >= 0.9)
              ? MAPA_ORIGEM_VISTO : MAPA_ORIGEM_ANDAMENTO;
     idx = itemPorImdb(id);
     if (idx >= 0) {
       const CatItem *ci = cat_item(idx);
-      if (!ci || jaTem(s, n, NULL, ci->titulo)) continue;
+      if (!ci || jaTem(s, n, ci->imdb, ci->tmdb, ci->tipo)) continue;
       sementeDoItem(ci, idx, origem, &s[n++]);
     } else if (comTmdb && !strncmp(id, "tt", 2)) {
       // Fora do catalogo: so o id. O fio do TMDB resolve titulo e arte; sem
@@ -1315,7 +1366,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
   for (i = 0; i < total && n < max; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci || !ci->titulo[0] || !(ci->progresso > 0 || ci->naLista)) continue;
-    if (jaTem(s, n, ci->imdb, ci->titulo)) continue;
+    if (jaTem(s, n, ci->imdb, ci->tmdb, ci->tipo)) continue;
     sementeDoItem(ci, i, ci->progresso >= 90 ? MAPA_ORIGEM_VISTO :
                   ci->progresso > 0 ? MAPA_ORIGEM_ANDAMENTO : MAPA_ORIGEM_LISTA, &s[n++]);
   }
@@ -1323,7 +1374,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
   for (i = 0; i < salvos_n() && n < max; i++) {
     const SalvoItem *sv = salvos_item(i);
     int idx;
-    if (!sv || jaTem(s, n, sv->id, sv->titulo)) continue;
+    if (!sv || jaTem(s, n, sv->id, 0, sv->tipo)) continue;
     idx = itemPorImdb(sv->id);
     if (idx >= 0) { sementeDoItem(cat_item(idx), idx, MAPA_ORIGEM_LISTA, &s[n++]); continue; }
     memset(&s[n], 0, sizeof s[n]);
@@ -1343,7 +1394,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
     for (i = 0; i < total; i++) {
       const CatItem *ci = cat_item(i);
       int p;
-      if (!ci || !ci->titulo[0] || jaTem(s, n, ci->imdb, ci->titulo)) continue;
+      if (!ci || !ci->titulo[0] || jaTem(s, n, ci->imdb, ci->tmdb, ci->tipo)) continue;
       p = pontuacaoItem(ci);
       if (p > mp) { mp = p; melhor = i; }
     }
@@ -1353,7 +1404,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
   // O que a pessoa ja comecou nunca volta como sugestao.
   for (i = 0; i < total && *nVistos < VISTOS_MAX; i++) {
     const CatItem *ci = cat_item(i);
-    if (ci && ci->progresso > 0) vistos[(*nVistos)++] = mapa_hash_titulo(ci->titulo);
+    if (ci && ci->progresso > 0) vistos[(*nVistos)++] = hashItem(ci);
   }
   return n;
 }
@@ -1369,7 +1420,7 @@ static void recomendarDoCatalogo(MapaSemente *s, int n) {
       static MapaSemente tmp;
       int g, h, comum = 0;
       if (!ci || !ci->titulo[0] || !ci->poster[0] || ci->progresso > 0) continue;
-      if (jaTem(s, n, ci->imdb, ci->titulo)) continue;
+      if (jaTem(s, n, ci->imdb, ci->tmdb, ci->tipo)) continue;
       generosLocais(ci->genero, &tmp);
       for (g = 0; g < tmp.nGen; g++)
         for (h = 0; h < s[i].nGen; h++) if (tmp.gen[g].id == s[i].gen[h].id) comum++;
@@ -1386,7 +1437,7 @@ static unsigned assinatura(const MapaSemente *s, int n) {
   unsigned h = 2166136261u;
   int i;
   for (i = 0; i < n; i++) {
-    h ^= mapa_hash_titulo(s[i].obra.imdb[0] ? s[i].obra.imdb : s[i].obra.titulo);
+    h ^= mapa_hash_obra(&s[i].obra);
     h *= 16777619u;
   }
   return h ? h : 1;
@@ -1454,7 +1505,7 @@ static void cacheLer(Cache *c, const char *nome, const char *idioma) {
   long pessoaQ = 0;
   c->n = c->nc = c->nt = 0;
   if (!txt) return;
-  if (strncmp(txt, "NVMAPA 1\n", 9)) { free(txt); return; }
+  if (strncmp(txt, "NVMAPA 2\n", 9)) { free(txt); return; }
   // O IDIOMA DO TMDB e parte do cache (#187): titulos, sinopses e cartazes vem
   // no idioma pedido, e trocar o idioma dos metadados deixava a semana inteira
   // de mapa na lingua antiga. Cache sem a linha L (anterior a isto) cai tambem.
@@ -1540,7 +1591,7 @@ static void cacheGravar(const Cache *c, const char *nome, const char *idioma) {
   char *b = malloc(cap);
   int i, j;
   if (!b) return;
-  k += (size_t)snprintf(b + k, cap - k, "NVMAPA 1\nL\t%s\n", idioma);
+  k += (size_t)snprintf(b + k, cap - k, "NVMAPA 2\nL\t%s\n", idioma);
 #define ESPACO (k + sizeof(MapaObra) + 128u < cap)
   for (i = 0; i < c->n && ESPACO; i++) {
     const MapaSemente *s = &c->s[i];
@@ -1848,12 +1899,10 @@ static struct {
 } vizMem[VIZ_MEM];
 static unsigned vizUso;
 
-// Identidade de um titulo entre o catalogo e o TMDB: o nome e o tipo. O id nao
-// serve — o mesmo titulo chega so com IMDb do catalogo e so com TMDB de uma
-// lista de recomendados.
+// Identity caches use typed IDs. Cross-provider aliases share only a verified
+// TMDB mapping, never a spelling of the display title.
 static unsigned vizChave(const MapaObra *o) {
-  unsigned h = mapa_hash_titulo(o->titulo) ^ (!strcmp(o->tipo, "series") ? 0x9e3779b9u : 0u);
-  return h ? h : 1;
+  return mapa_hash_obra(o);
 }
 
 int mapa_vizinhos_copiar(MapaVizinhos *dst, unsigned *revisao) {
@@ -1905,7 +1954,7 @@ static int candDoItem(const CatItem *ci, int indice, MapaVizCand *c) {
 static int vizColetarPool(const MapaSemente *foco, MapaVizCand *pool, int max) {
   static MapaVizCand c;
   int n = 0, i, k, passo, total = cat_n();
-  unsigned hf = mapa_hash_titulo(foco->obra.titulo);
+  unsigned hf = mapa_hash_obra(&foco->obra);
   for (passo = 0; passo < 2 && n < max; passo++)
     for (i = 0; i < total && n < max; i++) {
       const CatItem *ci = cat_item(i);
@@ -1913,9 +1962,9 @@ static int vizColetarPool(const MapaSemente *foco, MapaVizCand *pool, int max) {
       int perto = 0, ano;
       if (!ci || !ci->titulo[0] || !ci->poster[0]) continue;
       if (strcmp(ci->tipo, "movie") && strcmp(ci->tipo, "series")) continue;
-      h = mapa_hash_titulo(ci->titulo);
+      h = hashItem(ci);
       if (h == hf) continue;
-      for (k = 0; k < n; k++) if (mapa_hash_titulo(pool[k].obra.titulo) == h) break;
+      for (k = 0; k < n; k++) if (mapa_hash_obra(&pool[k].obra) == h) break;
       if (k < n) continue;
       candDoItem(ci, i, &c);
       ano = anoDoMeta(ci->meta);
@@ -1967,7 +2016,7 @@ static int vizColetarVistos(unsigned *v, int max) {
   int n = 0, i, total = cat_n();
   for (i = 0; i < total && n < max; i++) {
     const CatItem *ci = cat_item(i);
-    if (ci && ci->titulo[0] && (ci->progresso > 0 || cat_visto(ci))) v[n++] = mapa_hash_titulo(ci->titulo);
+    if (ci && ci->titulo[0] && (ci->progresso > 0 || cat_visto(ci))) v[n++] = hashItem(ci);
   }
   return n;
 }
@@ -1977,7 +2026,8 @@ static void vizGuardarMem(const MapaVizinhos *v, long pessoa, const char *tema) 
   int i, alvo = 0;
   unsigned h = vizChave(&v->foco);
   for (i = 0; i < VIZ_MEM; i++) {
-    if (vizMem[i].h == h && vizMem[i].pessoa == pessoa && !strcmp(vizMem[i].tema, tema)) { alvo = i; break; }
+    if (vizMem[i].h == h && mapa_mesma_obra(&vizMem[i].v.foco, &v->foco) &&
+        vizMem[i].pessoa == pessoa && !strcmp(vizMem[i].tema, tema)) { alvo = i; break; }
     if (vizMem[i].uso < vizMem[alvo].uso) alvo = i;
   }
   vizMem[alvo].h = h; vizMem[alvo].pessoa = pessoa;
@@ -2178,7 +2228,7 @@ void mapa_vizinhos_pedir(const MapaObra *obra, long pessoaPref, const char *tema
 
   pthread_mutex_lock(&travaViz);
   // O mesmo titulo, pelo mesmo fio, ja publicado (voltar do Detalhe): nada.
-  if (vizPub.foco.titulo[0] && vizHashPub == h &&
+  if (vizPub.foco.titulo[0] && vizHashPub == h && mapa_mesma_obra(&vizPub.foco, obra) &&
       vizPessoaPub == pessoaPref && !strcmp(vizTemaPub, temaPref)) {
     pthread_mutex_unlock(&travaViz);
     return;
@@ -2188,7 +2238,7 @@ void mapa_vizinhos_pedir(const MapaObra *obra, long pessoaPref, const char *tema
   snprintf(vizTemaPub, sizeof vizTemaPub, "%s", temaPref);
   // Pronto em memoria (subir um degrau da trilha): publica e acabou.
   for (i = 0; i < VIZ_MEM; i++)
-    if (vizMem[i].uso && vizMem[i].h == h &&
+    if (vizMem[i].uso && vizMem[i].h == h && mapa_mesma_obra(&vizMem[i].v.foco, obra) &&
         vizMem[i].pessoa == pessoaPref && !strcmp(vizMem[i].tema, temaPref)) {
       vizMem[i].uso = ++vizUso;
       vizPub = vizMem[i].v;
@@ -2205,10 +2255,9 @@ void mapa_vizinhos_pedir(const MapaObra *obra, long pessoaPref, const char *tema
   // generos, direcao e elenco); senao so a obra.
   idx = obra->catIndice;
   { const CatItem *ci = idx >= 0 ? cat_item(idx) : NULL;
-    unsigned ht = mapa_hash_titulo(obra->titulo);
-    if (!ci || mapa_hash_titulo(ci->titulo) != ht) idx = itemPorImdb(obra->imdb);
+    if (!ci || !mapa_obra_confere(obra, ci->imdb, ci->tmdb, ci->tipo)) idx = itemPorImdb(obra->imdb);
     ci = idx >= 0 ? cat_item(idx) : NULL;
-    if (ci && mapa_hash_titulo(ci->titulo) == ht) {
+    if (ci && mapa_obra_confere(obra, ci->imdb, ci->tmdb, ci->tipo)) {
       sementeDoItem(ci, idx, MAPA_ORIGEM_VISTO, &foco);
       { char *p = strchr(foco.obra.imdb, ':'); if (p) *p = 0; }
       if (!foco.obra.tmdb) foco.obra.tmdb = obra->tmdb ? obra->tmdb : ci->tmdb;
@@ -2303,9 +2352,9 @@ static void climaFundir(void) {
     c->remoto = 1;
     c->total += r->total > r->n ? r->total : r->n;
     for (i = 0; i < r->n && c->n < MAPA_CLIMA_ITENS; i++) {
-      unsigned h = mapa_hash_titulo(r->o[i].titulo);
+      unsigned h = mapa_hash_obra(&r->o[i]);
       int visto = 0;
-      for (k = 0; k < c->n; k++) if (mapa_hash_titulo(c->itens[k].titulo) == h) break;
+      for (k = 0; k < c->n; k++) if (mapa_mesma_obra(&c->itens[k], &r->o[i])) break;
       if (k < c->n) continue;
       for (k = 0; k < nClimaVistos; k++) if (climaVistos[k] == h) visto = 1;
       c->itens[c->n] = r->o[i];
@@ -2514,7 +2563,7 @@ void mapa_climas_pedir(void) {
     if (!ci || !ci->titulo[0] || !ci->poster[0]) continue;
     serie = !strcmp(ci->tipo, "series");
     if (!serie && strcmp(ci->tipo, "movie")) continue;
-    h = mapa_hash_titulo(ci->titulo);
+    h = hashItem(ci);
     if (!h) h = 1;
     // O mesmo titulo vive em varias fileiras do catalogo: conta uma vez.
     for (pos = h & (CLIMA_TAB - 1); tab[pos] && tab[pos] != h && passos < CLIMA_TAB; passos++)

@@ -36,6 +36,11 @@ Uint32 SDL_GetTicks(void) { return 0; }
 #define NV_TEST_SESSAO_PROPRIA
 #define NV_TEST_SOCIAL_PROPRIO
 #include "jellyfin_stub.inc"
+int ajustes_cw_dias(void) { return 0; }
+int ajustes_sazonal(void) { return 0; }
+const Sazonal *sazonal_atual(void) { return NULL; }
+int fil_tem_projecao(void) { return 0; }
+int prog_excluir_titulo(const char *id) { (void)id; return 0; }
 // Manifest loading is outside this metadata harness.
 void addons_lista_travar(void) {}
 void addons_lista_destravar(void) {}

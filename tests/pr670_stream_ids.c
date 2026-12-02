@@ -4,6 +4,7 @@
 #undef main
 #include "../src/addons.c"
 #include <assert.h>
+const char *desc_chave_tmdb_reserva(void) { return ""; }
 
 int main(int argc, char **argv) {
   assert(argc == 2);

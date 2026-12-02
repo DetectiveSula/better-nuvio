@@ -436,6 +436,28 @@ static void playbackTimeBeatsServerWriteTime(void) {
   puts("ok  playback timestamp, unknown-duration completion and provider ID persistence match Android");
 }
 
+static void namesakeSyncStaysSeparate(void) {
+  zerar();
+  assert(prog_gravar_local("tt1234567", 2, 3, 11, 600, 1));
+  assert(prog_gravar_local("tt7654321", 2, 3, 22, 600, 1));
+  assert(syncprog_empurrar() == 2);
+  assert(tem("\"progress_key\":\"tt1234567_s2e3\""));
+  assert(tem("\"progress_key\":\"tt7654321_s2e3\""));
+  // Same display title in an incoming snapshot cannot merge distinct shows.
+  agora += 10000;
+  proximaResposta = "["
+    "{\"content_id\":\"tt1234567\",\"content_type\":\"series\",\"name\":\"Namesake\","
+    "\"season\":2,\"episode\":3,\"position\":33000,\"duration\":600000,\"last_watched\":1757001000000},"
+    "{\"content_id\":\"tt7654321\",\"content_type\":\"series\",\"name\":\"Namesake\","
+    "\"season\":2,\"episode\":3,\"position\":44000,\"duration\":600000,\"last_watched\":1757001000000}]";
+  assert(syncprog_puxar() == 2);
+  assert(syncprog_aplicar(NULL) == 2);
+  prog_invalidar();
+  assert(porChave("tt1234567_s2e3").posSeg == 33);
+  assert(porChave("tt7654321_s2e3").posSeg == 44);
+  puts("ok  namesake sync keeps content IDs and episode progress separate");
+}
+
 int main(void) {
   prog_definir_relogio(relogio);
   pushNoFormatoDoWeb();
@@ -454,6 +476,7 @@ int main(void) {
   playbackTimeBeatsServerWriteTime();
   emptySuccessBodiesAreAcknowledged();
   acknowledgedDeleteInvalidatesInflightPull();
+  namesakeSyncStaysSeparate();
   puts("syncprog: tudo ok");
   return 0;
 }

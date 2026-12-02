@@ -8,13 +8,12 @@
 // de fonte e de arte para TODOS os animes do mesmo addon (o vazamento que o #37
 // ja tinha achado nos canais, "cs:channel:<hash>").
 //
-// A regra, uma so e com nome: id do IMDb ("tt...") corta no primeiro ':'; todo
-// outro id e "<prefixo>:<id>" e corta no SEGUNDO ':' ("tmdb:t1399", "kitsu:41370").
+// IMDb uses its first ':'; other namespaces remove only a complete numeric
+// episode suffix. Provider IDs may themselves have more than two segments.
 // Mesma regra que arteesc_chave (arteescolha.c) ja usava sozinha.
 //
-// LIMITE, dito: um id com mais de dois segmentos que NAO seja episodio
-// ("cs:channel:hash") seria cortado em "cs:channel". Canal nao passa por aqui
-// (ehCanal), e nenhum addon de catalogo conhecido usa id de titulo assim.
+// The conventional <namespace>:<id>:<episode> absolute form remains supported.
+// Non-numeric opaque segments must never collapse to a shared provider prefix.
 //
 // So funcoes estaticas no cabecalho: quem precisa da regra nao precisa linkar
 // mais um modulo (alguns testes compilam pedacos do app sem o resto).
@@ -32,10 +31,18 @@ static inline int idbase_e_imdb(const char *id) {
 // Tamanho do id BASE (sem ":temporada:episodio"). 0 para id nulo.
 static inline size_t idbase_len(const char *id) {
   size_t n;
+  const char *first, *last = NULL, *previous = NULL, *p;
   if (!id) return 0;
   n = strcspn(id, ":");
-  if (!idbase_e_imdb(id) && id[n] == ':') n += 1 + strcspn(id + n + 1, ":");
-  return n;
+  if (idbase_e_imdb(id) || !id[n]) return n;
+  first = id + n;
+  for (p = first + 1; *p; p++)
+    if (*p == ':') { previous = last; last = p; }
+  if (!last || !last[1] || strspn(last + 1, "0123456789") != strlen(last + 1)) return strlen(id);
+  if (!previous) return (size_t)(last - id); // legacy absolute episode form
+  if (previous[1] && strspn(previous + 1, "0123456789") == (size_t)(last - previous - 1))
+    return (size_t)(previous - id);
+  return strlen(id);
 }
 
 // O id base copiado para `dst`.

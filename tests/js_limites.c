@@ -40,6 +40,14 @@ static void faixas(void) {
   assert(!js_texto(raw, raw + 8, "x", dst, sizeof dst));
   assert(!js_texto_raiz_em(raw, raw + 8, "x", dst, sizeof dst));
   free(raw);
+  // Identity parsing reads a bounded token, not strlen of a whole response.
+  char token[] = {'"', 't', 't', '1', '"'};
+  assert(js_identificador_em(token, token + sizeof token, dst, sizeof dst));
+  assert(!strcmp(dst, "tt1"));
+  assert(!js_identificador_em(token, token + 4, dst, sizeof dst));
+  assert(!js_identificador_em(token, token + sizeof token, dst, 3));
+  const char *empty = "\"\"";
+  assert(js_identificador_em(empty, empty + 2, dst, sizeof dst) && !dst[0]);
 }
 
 static void valores(void) {

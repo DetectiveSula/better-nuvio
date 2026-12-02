@@ -51,6 +51,11 @@ int         perfis_ativo(void)  { return perfilAtual; }
 
 const char *desc_genero_pt(const char *g) { return g; }
 int prog_ler(ProgRegistro *saida, int max) { (void)saida; (void)max; return 0; }
+void prog_chave(char *dst, unsigned n, const char *id, int t, int e) {
+  snprintf(dst, n, "%s_s%de%d", id, t, e);
+}
+int prog_por_chave(const char *id, ProgRegistro *out) { (void)id; (void)out; return 0; }
+int prog_oculto_vence(const char *id, long long ms) { (void)id; (void)ms; return 0; }
 int prog_gravar_local(const char *imdb, int t, int e, double p, double d, int tocou) {
   (void)imdb; (void)t; (void)e; (void)p; (void)d; (void)tocou; return 0;
 }

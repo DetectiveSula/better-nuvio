@@ -35,7 +35,7 @@
 #define MAPA_CRED_MAX   6
 
 typedef struct {
-  char imdb[24];        // "tt..." quando se sabe
+  char imdb[96];        // catalogue/provider ID; historical field name
   long tmdb;            // 0 = desconhecido
   char tipo[8];         // "movie" | "series"
   char titulo[120];
@@ -47,6 +47,11 @@ typedef struct {
   int  votos;
   int  catIndice;       // indice em cat_item no momento da montagem; -1 = fora
 } MapaObra;
+
+// Only shared, typed IDs prove identity. Names/years never override an ID.
+int mapa_mesma_obra(const MapaObra *a, const MapaObra *b);
+int mapa_obra_confere(const MapaObra *o, const char *id, long tmdb, const char *tipo);
+unsigned mapa_hash_obra(const MapaObra *o);
 
 // O que liga duas sementes, do mais especifico ao mais vago.
 enum {
@@ -250,7 +255,7 @@ int  mapa_ler_detalhe(const char *json, int serie, MapaSemente *s);
 // /person/<id>/combined_credits: ate MAPA_CRED_MAX obras, as mais votadas,
 // do departamento certo (crew/Director quando `direcao`, senao cast).
 int  mapa_ler_creditos(const char *json, int direcao, MapaCreditos *c);
-// O cruzamento. `vistos` sao hashes de titulo (mapa_hash_titulo) que nunca
+// O cruzamento. `vistos` sao hashes de identidade (mapa_hash_obra) que nunca
 // podem virar sugestao — o que a pessoa ja comecou fora das sementes.
 void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
                  int nCred, const unsigned *vistos, int nVistos, Mapa *m);
@@ -286,7 +291,7 @@ typedef struct {
   long temaId;
   const MapaVizCand *pool; int nPool;
   const MapaVizAmigo *amigos; int nAmigos;
-  const unsigned *vistos; int nVistos;   // hashes de titulo ja comecados
+  const unsigned *vistos; int nVistos;   // mapa_hash_obra of started works
   unsigned pessoaPref;            // hash do nome preferido na reserva local (0 = nenhum)
   unsigned generoPref;            // hash do genero preferido na reserva local (0 = nenhum)
 } MapaVizEntrada;

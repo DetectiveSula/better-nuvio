@@ -37,7 +37,8 @@ static void zera(void) {
 }
 
 static const char *META_OK = "{\"meta\":{\"id\":\"tt1375666\",\"name\":\"A Origem\",\"videos\":[]}}";
-static const char *META_CINE = "{\"meta\":{\"id\":\"tt1375666\",\"name\":\"Inception\"}}";
+// Transport-only fixtures omit IDs; identity cases below declare them.
+static const char *META_CINE = "{\"meta\":{\"name\":\"Inception\"}}";
 static const char *BUSCA_OK = "{\"metas\":[{\"id\":\"tt1375666\",\"name\":\"A Origem\"}]}";
 static const char *BUSCA_VAZIA = "{\"metas\":[]}";
 
@@ -91,6 +92,17 @@ int main(void) {
   CHECK(!metaprov_meta_valido(NULL));
   CHECK(metaprov_busca_valida(BUSCA_VAZIA));
   CHECK(!metaprov_busca_valida("{\"err\":1}"));
+
+  // Same display title/year never permits a different ID or media type.
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"tt10000010\",\"name\":\"Namesake\",\"releaseInfo\":\"2013\"}}", "series", "tt1000001"));
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"tt1000001\",\"imdbId\":\"tt10000010\",\"name\":\"Namesake\"}}", "series", "tt1000001"));
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"tt1000001\",\"type\":\"movie\",\"name\":\"Namesake\"}}", "series", "tt1000001"));
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"provider:second\",\"name\":\"Namesake\"}}", "series", "provider:first"));
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"tmdb:102\",\"name\":\"Namesake\"}}", "series", "tmdb:101"));
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"tt1000001\",\"moviedb_id\":102,\"name\":\"Namesake\"}}", "series", "tmdb:101"));
+  CHECK(metaprov_meta_confere("{\"meta\":{\"_provider\":{\"id\":\"tt10000010\",\"name\":\"Other\"},\"id\":\"tt1000001\",\"name\":\"Namesake\"}}", "series", "tt1000001"));
+  CHECK(!metaprov_meta_confere("{\"meta\":{\"id\":\"tt1000001\",\"name\":\"Namesake\",\"videos\":[{\"id\":\"tt10000010:2:3\",\"season\":2,\"episode\":3}]}}", "series", "tt1000001"));
+  CHECK(metaprov_meta_confere("{\"meta\":{\"id\":\"tt1000001\",\"name\":\"Namesake\",\"videos\":[{\"id\":\"provider:opaque\",\"season\":2,\"episode\":3}]}}", "series", "tt1000001"));
 
   // --- meta: Nuvio responde ---
   zera(); corpoNuvio = META_OK; corpoCine = META_CINE;

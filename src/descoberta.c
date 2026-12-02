@@ -1387,7 +1387,7 @@ static const char *rotuloTipoSing(const char *tipo) {
 static int deMeta(const char *ini, const char *fim, const char *tipo, CatItem *d) {
   char v[900];
   memset(d, 0, sizeof *d);
-  if (!js_texto(ini, fim, "name", d->titulo, sizeof d->titulo)) return 0;
+  if (!js_texto_raiz_em(ini, fim, "name", d->titulo, sizeof d->titulo)) return 0;
   // O poster e o unico obrigatorio: sem ele o card fica um retangulo cinza.
   //
   // ARTE DA RAIZ DO ITEM (#200). O AIOMetadata manda, no meta que sai do cache
@@ -1476,7 +1476,9 @@ static int deMeta(const char *ini, const char *fim, const char *tipo, CatItem *d
   // a arte do TMDB no destaque nao paga o /find (artereserva.c). So filme e
   // serie: o id e de /movie ou /tv, e um canal nao tem nenhum dos dois.
   if (!strcmp(tipo, "movie") || !strcmp(tipo, "series")) {
-    long mdb = (long)js_num(ini, fim, "moviedb_id", 0.0);
+    const char *mapping = js_valor_raiz_em(ini, fim, "moviedb_id");
+    long mdb = mapping && *mapping >= '0' && *mapping <= '9' ? strtol(mapping, NULL, 10) : 0;
+    if (!strncmp(d->imdb, "tmdb:", 5)) mdb = strtol(d->imdb + 5, NULL, 10);
     if (mdb > 0) d->tmdb = mdb;
   }
   // O PAIS, que o catalogo do Cinemeta tambem traz ("Japan", "United States,
@@ -6461,6 +6463,17 @@ static char *metaCacheObter(const char *id) {
   return r;
 }
 
+// Recheck old memory/disk entries too: a cache key proves what was requested,
+// not which title an older build accepted from the provider.
+static char *metaCacheDoTitulo(const char *chave, const char *tipo, const char *id) {
+  char *c = metaCacheObter(chave);
+  if (c && !metaprov_meta_confere(c, tipo, id)) {
+    free(c); c = NULL;
+    marco("meta: cache descartado por conflito de identidade");
+  }
+  return c;
+}
+
 static void metaCacheGuardar(const char *id, const char *corpo) {
   char chave[256];
   metaChaveContexto(id, chave, sizeof chave);
@@ -6544,12 +6557,13 @@ static char *metaDoAddonT(int i, const char *tipo, const char *id, int prazo) {
   if (!base || !base[0] || strstr(base, "cinemeta")) return NULL;
   h = hashBaseAddon(base);
   snprintf(chave, sizeof chave, "%08x/%s/%s", h, tipo, id);
-  c = metaCacheObter(chave);
+  c = metaCacheDoTitulo(chave, tipo, id);
   if (c) return c;
   if (metaNegAtiva(chave)) return NULL;
   if (!descPedidoCoube(base, nv_addon_url(url, sizeof url, base, "/meta/%s/%s.json", tipo, idUrl),
                        sizeof url)) return NULL;
   c = metaprov_get_rede(url, prazo, NULL, NULL);
+  if (c && !metaprov_meta_confere(c, tipo, id)) { free(c); c = NULL; }
   if (c) metaCacheGuardar(chave, c);
   else metaNegGuardar(chave);
   return c;
@@ -6576,12 +6590,13 @@ static char *metaDeAddonOficial(int i, const char *tipo, const char *id) {
   if (!base || !base[0]) return NULL;
   h = hashBaseAddon(base);
   snprintf(chave, sizeof chave, "%08x/%s/%s", h, tipo, id);
-  c = metaCacheObter(chave);
+  c = metaCacheDoTitulo(chave, tipo, id);
   if (c) return c;
   if (metaNegAtiva(chave)) return NULL;
   if (!descPedidoCoube(base, nv_addon_url(url, sizeof url, base, "/meta/%s/%s.json", tipo, idUrl),
                        sizeof url)) return NULL;
   c = metaprov_get_rede(url, 15, NULL, NULL);
+  if (c && !metaprov_meta_confere(c, tipo, id)) { free(c); c = NULL; }
   if (c) metaCacheGuardar(chave, c);
   else metaNegGuardar(chave);
   return c;
@@ -6866,7 +6881,7 @@ static char *locCampo(char *p, char *dst, size_t n) {
 
 static void locIdentidade(char *dst, size_t n) {
   const char *u = sessao_usuario();
-  snprintf(dst, n, "loc1 %s %d", u ? u : "", perfis_ativo());
+  snprintf(dst, n, "loc2 %s %d", u ? u : "", perfis_ativo());
 }
 
 static void locSalvarDisco(void) {
@@ -7213,7 +7228,7 @@ int desc_sinopse_completar_item(CatItem *c, MetaprovGet get, void *ctx) {
   int tinhaSinopse = c->sinopse[0] != 0;
   char chave[96];
   desc_meta_chave(chave, sizeof chave, tipo, id);
-  corpo = metaCacheObter(chave);
+  corpo = metaCacheDoTitulo(chave, tipo, id);
   if (!corpo) {
     corpo = get ? metaprov_meta_com(tipo, id, 10, get, ctx, &prov)
                 : metaprov_meta(tipo, id, 10, &prov);
@@ -8591,7 +8606,7 @@ static char *cinemetaMeta(const char *tipoItem, const char *tt, int *ehFilme) {
     free(corpo);
     corpo = NULL;
     desc_meta_chave(chave, sizeof chave, tipos[ti], tt);
-    corpo = metaCacheObter(chave);
+    corpo = metaCacheDoTitulo(chave, tipos[ti], tt);
     if (!corpo) {
       corpo = metaprov_meta(tipos[ti], tt, 10, NULL);   // Nuvio, depois Cinemeta
       if (!corpo) { if (ultimo) break; continue; }
@@ -9040,7 +9055,7 @@ static void *buscarEps(void *u) {
     // ja como serie, lia "meta do cache" com 0 episodios (log 2043).
     desc_meta_chave(chave, sizeof chave, tipos[ti], serie);
     free(corpo);
-    corpo = metaCacheObter(chave);
+    corpo = metaCacheDoTitulo(chave, tipos[ti], serie);
     marco(corpo ? "episodios: meta do cache" : "episodios: baixando meta");
     if (!corpo) {
       corpo = metaprov_meta(tipos[ti], serie, 25, NULL);   // Nuvio, depois Cinemeta
@@ -10512,7 +10527,7 @@ static void *buscarTitulo(void *arg) {
       snprintf(url, sizeof url, "%s/%s/%ld/external_ids?api_key=%s", TMDB,
                !strcmp(sobTipo, "series") ? "tv" : "movie", sobTmdb, chave);
       corpo = rede_baixar(url, 15);
-      if (corpo) { js_texto(corpo, NULL, "imdb_id", id, sizeof id); free(corpo); }
+      if (corpo) { js_texto_raiz(corpo, "imdb_id", id, sizeof id); free(corpo); }
     }
     // No IMDb mapping: Nuvio still serves the native TMDB id and its videos.
     if (!idbase_e_imdb(id)) snprintf(id, sizeof id, "tmdb:%ld", sobTmdb);

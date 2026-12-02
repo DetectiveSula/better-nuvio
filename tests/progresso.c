@@ -271,6 +271,32 @@ static void limiteEscolheOsMaisNovos(void) {
   puts("ok  leitura limitada inclui os mais novos antes de truncar");
 }
 
+static void namesakeHistoryStaysSeparate(void) {
+  // Namesake shows can even have identical years and episode coordinates.
+  // Only their IDs reach persistence; neither title nor release year is a key.
+  const char *ids[] = {"tt1000001", "tt10000010", "tmdb:101", "tmdb:102", "provider:first", "provider:second",
+                       "provider:show:first", "provider:show:second"};
+  ProgRegistro rows[10];
+  zerar("tt7777777\t100\t600\t1\t1\n");
+  for (unsigned i = 0; i < sizeof ids / sizeof *ids; i++) {
+    agora += 1000;
+    assert(prog_gravar_local(ids[i], 2, 3, 10 + i, 600, 1));
+  }
+  prog_invalidar();
+  assert(prog_ler(rows, 10) == 9); // includes pre-existing legacy watch history
+  assert(porChave("tt7777777_s1e1"));
+  for (unsigned i = 0; i < sizeof ids / sizeof *ids; i++) {
+    char key[96]; prog_chave(key, sizeof key, ids[i], 2, 3);
+    const ProgRegistro *r = porChave(key);
+    assert(r && !strcmp(r->contentId, ids[i]) && r->posSeg == 10 + i);
+  }
+  assert(prog_excluir_titulo("tt1000001"));
+  prog_invalidar();
+  assert(!porChave("tt1000001_s2e3"));
+  assert(porChave("tt10000010_s2e3") && porChave("tt7777777_s1e1"));
+  puts("ok  namesake IDs and legacy history survive save/reload and targeted removal");
+}
+
 int main(void) {
   prog_definir_relogio(relogio);
   chaveIgualAoWeb();
@@ -283,6 +309,7 @@ int main(void) {
   sobreviveAoDisco();
   temposInvalidosNaoEntram();
   limiteEscolheOsMaisNovos();
+  namesakeHistoryStaysSeparate();
   puts("progresso: tudo ok");
   return 0;
 }

@@ -10,6 +10,8 @@ char *rede_baixar(const char *, int);
 char *rede_baixar_st(const char *, int, const char *const *, int *);
 #include "../src/addons.c"
 #include <assert.h>
+// This fixture exercises opaque provider IDs, not TMDB lookups.
+const char *desc_chave_tmdb_reserva(void) { return ""; }
 
 static const char manifest[] = "{\"types\":[\"series\",\"movie\"],\"resources\":[\"meta\",{\"name\":\"stream\",\"idPrefixes\":[\"kart:\",\"moviebox:\"]}]}";
 static const char meta[] = "{\"meta\":{\"id\":\"kart:dora\",\"videos\":[{\"id\":\"kart:é /pilot\",\"season\":1,\"episode\":1}]}}";
@@ -28,7 +30,7 @@ char *rede_baixar_st(const char *url, int seconds, const char *const *headers, i
 int main(void) {
   nAddon = 2; memset(addon, 0, sizeof addon);
   strcpy(addon[0].base, "https://fixture.invalid");
-  addon[0].ativo = addon[0].fonte = 1;
+  addon[0].ativo = addon[0].fonte = addon[0].sondado = 1;
   lerDeclaracao(manifest, chaveNaRaiz(manifest, NULL, "resources"), "stream",
                 addon[0].streamTipos, addon[0].streamPref, &addon[0].nStreamPref);
   AddonPedido owner; copiarPedido(0, &owner);
@@ -37,7 +39,7 @@ int main(void) {
   assert(!aceitaStream(&owner, "series", "tt123:1:1"));
   assert(!aceitaStream(&owner, "tv", "kart:dora"));
   strcpy(addon[1].base, "https://unrelated.invalid");
-  addon[1].ativo = addon[1].fonte = 1;
+  addon[1].ativo = addon[1].fonte = addon[1].sondado = 1;
   strcpy(addon[1].streamPref[0], "tt"); addon[1].nStreamPref = 1;
   char video[64];
   const char *v = js_array(meta, NULL, "videos");

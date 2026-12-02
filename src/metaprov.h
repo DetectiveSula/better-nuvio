@@ -46,6 +46,9 @@ void metaprov_chave(char *dst, size_t n, const char *tipo, const char *id);
 
 // O corpo e um /meta aproveitavel? ({"meta":{...nao vazio, com "name"...}}).
 int metaprov_meta_valido(const char *corpo);
+// Validate identity before publishing or caching a /meta response. Titles are
+// display text, never evidence that two IDs describe the same work.
+int metaprov_meta_confere(const char *corpo, const char *tipo, const char *id);
 // O corpo e uma busca valida? (tem o array "metas"; vazio e valido).
 int metaprov_busca_valida(const char *corpo);
 

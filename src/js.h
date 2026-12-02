@@ -30,6 +30,9 @@ int js_texto_linhas(const char *ini, const char *fim, const char *chave,
 // O mesmo decodificador para uma string JSON ja na mao: `p` aponta para a aspa
 // de abertura (elemento de array, sem chave para js_texto achar).
 int js_cadeia(const char *p, char *dst, size_t tam);
+// Bounded identifier/key decoding. Empty strings are valid; control escapes
+// and values whose encoded length exceeds the buffer are rejected, not cut.
+int js_identificador_em(const char *p, const char *fim, char *dst, size_t tam);
 
 // Numero de "chave". Exige que o caractere apos a chave seja digito/sinal, o
 // que evita casar com um OBJETO de mesmo nome — o caso real e
@@ -101,8 +104,12 @@ int js_texto_raiz(const char *corpo, const char *chave, char *dst, size_t tam);
 // significa "ate o fim da string".
 int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
                      char *dst, size_t tam);
+// Borrowed pointer to a direct member's value; never searches nested objects.
+const char *js_valor_raiz_em(const char *ini, const char *fim, const char *chave);
 
 // Strict complete-array validation for authoritative snapshot reconciliation.
 int js_array_valido(const char *json);
+// Complete JSON document validation, including nested values and trailing data.
+int js_documento_valido(const char *json);
 
 #endif

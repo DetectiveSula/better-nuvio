@@ -2,6 +2,8 @@
 #include "ajustes.h"
 #include "rede.h"
 #include "marco.h"
+#include "js.h"
+#include "idbase.h"
 #include <SDL2/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -178,7 +180,7 @@ char *metaprov_meta_com(const char *tipo, const char *id, int seg_cine,
   if (idDoNuvio(id) && !nuvioPausado()) {
     metaprov_url_meta(url, sizeof url, METAPROV_NUVIO, tipo, id, metaprov_idioma());
     c = get(url, segN, &st, ctx);
-    if (c && metaprov_meta_valido(c)) {
+    if (c && metaprov_meta_confere(c, tipo, id)) {
       if (prov) *prov = METAPROV_NUVIO;
       printf("[meta] %s/%s: catalogo do Nuvio (%s)\n", tipo, id, metaprov_idioma());
       return c;
@@ -190,6 +192,7 @@ char *metaprov_meta_com(const char *tipo, const char *id, int seg_cine,
   }
   metaprov_url_meta(url, sizeof url, METAPROV_CINEMETA, tipo, id, NULL);
   c = get(url, seg_cine, &st, ctx);
+  if (c && !metaprov_meta_confere(c, tipo, id)) { free(c); c = NULL; }
   if (c) {
     if (prov) *prov = METAPROV_CINEMETA;
     printf("[meta] %s/%s: Cinemeta\n", tipo, id);
@@ -263,6 +266,70 @@ static const char *cineJson(const char *p, int depth, const char **meta, int *er
   return p;
 }
 
+// Root-only fields: nested provider artwork and episode IDs are not the
+// identity of the series. cineJson has already validated the complete body.
+static const char *metaCampo(const char *m, const char *key) {
+  return js_valor_raiz_em(m, NULL, key);
+}
+
+static int mesmoEspaco(const char *a, const char *b) {
+  size_t n;
+  if (idbase_e_imdb(a) || idbase_e_imdb(b))
+    return idbase_e_imdb(a) && idbase_e_imdb(b);
+  n = strcspn(a, ":");
+  return n && a[n] == ':' && strcspn(b, ":") == n && !strncmp(a, b, n);
+}
+
+int metaprov_meta_confere(const char *corpo, const char *tipo, const char *id) {
+  const char *m = NULL, *end, *p;
+  int error = 0;
+  char mid[128] = "", declared[128] = "", type[24] = "", name[256] = "";
+  if (!corpo || !tipo || !id || !*id) return 0;
+  p = pulaEsp(corpo);
+  end = *p == '{' ? cineJson(p, 0, &m, &error) : NULL;
+  if (!end || *pulaEsp(end) || error || !m || *m != '{') return 0;
+  // Large names are display text, not part of the identity comparison.
+  if (!metaCampo(m, "name")) return 0;
+  js_texto_raiz_em(m, NULL, "name", name, sizeof name);
+  if (!name[0]) return 0;
+  js_texto_raiz_em(m, NULL, "id", mid, sizeof mid);
+  js_texto_raiz_em(m, NULL, "type", type, sizeof type);
+  if ((!strcmp(tipo, "movie") || !strcmp(tipo, "series")) &&
+      (!strcmp(type, "movie") || !strcmp(type, "series")) && strcmp(type, tipo)) return 0;
+  if (mid[0] && mesmoEspaco(mid, id) && strcmp(mid, id)) return 0;
+  if (idbase_e_imdb(id)) {
+    const char *keys[] = {"imdb_id", "imdbId"};
+    for (unsigned i = 0; i < sizeof keys / sizeof *keys; i++) {
+      declared[0] = 0;
+      js_texto_raiz_em(m, NULL, keys[i], declared, sizeof declared);
+      if (idbase_e_imdb(declared) && strcmp(declared, id)) return 0;
+    }
+  }
+  if (!strncmp(id, "tmdb:", 5)) {
+    const char *keys[] = {"moviedb_id", "tmdb_id"};
+    for (unsigned i = 0; i < sizeof keys / sizeof *keys; i++) {
+      p = metaCampo(m, keys[i]);
+      if (p && *p == '"') { declared[0] = 0; js_cadeia(p, declared, sizeof declared); p = declared; }
+      if (p && *p >= '0' && *p <= '9' && strtol(p, NULL, 10) != strtol(id + 5, NULL, 10)) return 0;
+    }
+  }
+  // A compound canonical episode ID explicitly declares its parent. Reject
+  // a conflicting list as a whole; repairing only its playback URL would keep
+  // the other show's titles, ordering and dates attached to this history.
+  p = metaCampo(m, "videos");
+  p = p && *p == '[' ? pulaEsp(p + 1) : NULL;
+  while (p && *p == '{') {
+    const char *f = js_fim(p);
+    char video[128] = "";
+    js_texto_raiz_em(p, f, "id", video, sizeof video);
+    if ((idbase_e_imdb(id) || !strncmp(id, "tmdb:", 5)) &&
+        mesmoEspaco(video, id) && idbase_tem_episodio(video) &&
+        (idbase_len(video) != strlen(id) || strncmp(video, id, strlen(id)))) return 0;
+    p = js_prox(f);
+  }
+  return 1;
+}
+
 char *metaprov_meta_cinemeta_com(const char *tipo, const char *id, int seg,
                                  MetaprovGet get, void *ctx, MetaprovCineResult *result) {
   char url[400], *c;
@@ -282,7 +349,7 @@ char *metaprov_meta_cinemeta_com(const char *tipo, const char *id, int seg,
     if (*pulaEsp(meta + 1) == '}') {
       if (result) *result = METAPROV_CINE_ABSENT;
       free(c); c = NULL;
-    } else if (!metaprov_meta_valido(c)) {
+    } else if (!metaprov_meta_confere(c, tipo, id)) {
       free(c); c = NULL;
     } else if (result) *result = METAPROV_CINE_FOUND;
   } else { free(c); c = NULL; }

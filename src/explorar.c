@@ -258,12 +258,12 @@ static void metaObra(const MapaObra *o, char *dst, size_t n) {
   else snprintf(dst, n, "%s%s", tipo, nota);
 }
 
-static int indicePorImdb(const char *imdb) {
+static int indicePorImdb(const MapaObra *o) {
   int i, n = cat_n();
-  if (!imdb || !imdb[0]) return -1;
+  if (!o) return -1;
   for (i = 0; i < n; i++) {
     const CatItem *ci = cat_item(i);
-    if (ci && !strcmp(ci->imdb, imdb)) return i;
+    if (ci && mapa_obra_confere(o, ci->imdb, ci->tmdb, ci->tipo)) return i;
   }
   return -1;
 }
@@ -273,10 +273,10 @@ static int indicePorImdb(const char *imdb) {
 static void abrirPagina(const MapaObra *o) {
   int idx;
   if (!o || !o->titulo[0]) return;
-  idx = indicePorImdb(o->imdb);
+  idx = indicePorImdb(o);
   if (idx < 0 && o->catIndice >= 0) {
     const CatItem *ci = cat_item(o->catIndice);
-    if (ci && !strcmp(ci->titulo, o->titulo)) idx = o->catIndice;
+    if (ci && mapa_obra_confere(o, ci->imdb, ci->tmdb, ci->tipo)) idx = o->catIndice;
   }
   if (idx >= 0) { pediuIndice = idx; pediuAbrir = 1; return; }
   if (desc_titulo_buscando()) return;
@@ -365,7 +365,7 @@ static void vizFiltrarTrilha(void) {
     for (i = n = 0; i < gr->n; i++) {
       int naTrilha = 0;
       for (k = 0; k < nTrilha - 1 && !naTrilha; k++)
-        if (!strcmp(trilha[k].obra.titulo, gr->itens[i].obra.titulo)) naTrilha = 1;
+        if (mapa_mesma_obra(&trilha[k].obra, &gr->itens[i].obra)) naTrilha = 1;
       if (!naTrilha) gr->itens[n++] = gr->itens[i];
     }
     gr->n = n;
@@ -1063,7 +1063,7 @@ static const MapaObra *tvObraClima(const MapaClima *c, int vista) {
 // fora dele, o backdrop do /discover, que ja vem em w1280.
 static const char *tvUrlGrande(const MapaObra *o) {
   const CatItem *ci = o && o->catIndice >= 0 ? cat_item(o->catIndice) : NULL;
-  const char *u = ci && !strcmp(ci->titulo, o->titulo) ? artehero_url(ci) : NULL;
+  const char *u = ci && mapa_obra_confere(o, ci->imdb, ci->tmdb, ci->tipo) ? artehero_url(ci) : NULL;
   return u && u[0] ? u : NULL;
 }
 
@@ -1496,7 +1496,7 @@ static void tvGeneros(const MapaObra *o, char *dst, size_t n) {
   const CatItem *ci = o->catIndice >= 0 ? cat_item(o->catIndice) : NULL;
   const char *g, *sep;
   dst[0] = 0;
-  if (!ci || strcmp(ci->titulo, o->titulo)) return;
+  if (!ci || !mapa_obra_confere(o, ci->imdb, ci->tmdb, ci->tipo)) return;
   g = ci->genero;
   sep = strstr(g, "\xc2\xb7");
   if (sep && (!strncmp(g, "Filme", 5) || !strncmp(g, "Programa", 8) || !strncmp(g, "Série", 6))) {

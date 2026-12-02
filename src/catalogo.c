@@ -802,7 +802,9 @@ static const char *cacheMetadataLanguage(void) {
 // keeps sizeof(CatItem) unchanged. Old shared marks cannot identify a source.
 // Version 9 records metadata language: cached poster URLs are localized too.
 // Version 10 adds exact remote episode identity, even if padding keeps sizeof stable.
-#define CACHE_VERSAO 10
+// Version 11 discards derived metadata accepted before identity validation.
+// Watch history lives in progresso.txt and is deliberately not migrated.
+#define CACHE_VERSAO 11
 // Mesmo cabecalho, itens CODIFICADOS (zeros em corrida). Um CatItem tem ~16 KB
 // e quase tudo e zero (buffers de URL dimensionados para o pior caso): 1600
 // titulos eram 25,6 MB gravados na MEMFS dentro da trava do sistema de arquivos
@@ -1484,6 +1486,19 @@ int cat_indice_por_imdb_tipo(const char *imdb, const char *tipo) {
   return achou;
 }
 
+int cat_indice_por_tmdb_tipo(long tmdb, const char *tipo) {
+  int found = -1;
+  if (tmdb <= 0 || !tipo) return -1;
+  if (!strcmp(tipo, "tv")) tipo = "series"; // TMDB API spelling, not a live channel
+  if (!tipo_certo(tipo)) return -1;
+  catTravar();
+  for (int i = 0; itens && i < n; i++)
+    if (itens[i].tmdb == tmdb && tipo_certo(itens[i].tipo) &&
+        !strcmp(tipo_base(itens[i].tipo), tipo_base(tipo))) { found = i; break; }
+  pthread_mutex_unlock(&pubTrava);
+  return found;
+}
+
 int cat_tipo_confirmado_por_id(const char *id, char *tipo, unsigned tam) {
   const char *certo = NULL;
   int ok = 0;
@@ -1518,15 +1533,18 @@ fim:
 int cat_indice_titulo(const char *imdb, int preferido) {
   int i, m = cat_n(), primeiro = -1, comEps = -1, prefOk = 0;
   const CatItem *c;
+  char tipo[8] = "";
   if (!imdb || !imdb[0] || m < 1) return -1;
   if (preferido >= 0 && preferido < m && (c = cat_item(preferido)) &&
       c->imdb[0] && mesmoTitulo(c->imdb, imdb)) {
     if (cat_n_episodios(preferido) > 0) return preferido;
     prefOk = 1;
+    if (tipo_certo(c->tipo)) snprintf(tipo, sizeof tipo, "%s", tipo_base(c->tipo));
   }
   for (i = 0; i < m && comEps < 0; i++) {
     c = cat_item(i);
     if (!c || !c->imdb[0] || !mesmoTitulo(c->imdb, imdb)) continue;
+    if (tipo[0] && (!tipo_certo(c->tipo) || strcmp(tipo, tipo_base(c->tipo)))) continue;
     if (primeiro < 0) primeiro = i;
     if (cat_n_episodios(i) > 0) comEps = i;
   }
@@ -2022,14 +2040,22 @@ int cat_id_stream(int indiceItem, int t, int e, char *dst, unsigned tam) {
     for (i = 0; i < n; i++) {
       const CatEp *ep = cat_episodio(indiceItem, i);
       if (ep && ep->temporada == t && ep->episodio == e && ep->vid[0]) {
+        // A compound IMDb/TMDB video ID names its parent show explicitly. Metadata
+        // for a namesake must not redirect playback to that other show. Opaque
+        // addon IDs and standalone episode IMDb IDs still belong to the addon.
+        if (((idbase_e_imdb(base) && idbase_e_imdb(ep->vid)) ||
+             (!strncmp(base, "tmdb:", 5) && !strncmp(ep->vid, "tmdb:", 5))) &&
+            idbase_tem_episodio(ep->vid) &&
+            (idbase_len(ep->vid) != strlen(base) ||
+             strncmp(ep->vid, base, strlen(base)))) continue;
         snprintf(dst, tam, "%s", ep->vid);
         return 1;
       }
     }
     // Sem id publicado nao se inventa o endereco de um especial do addon.
-    if (t == 0 && !idbase_e_imdb(c->imdb)) return 0;
+    if (t == 0 && !idbase_e_imdb(c->imdb) && strncmp(base, "tmdb:", 5)) return 0;
     // Sem o video: a convencao dos addons de anime e "<id>:<episodio>".
-    if (!idbase_e_imdb(c->imdb)) {
+    if (!idbase_e_imdb(c->imdb) && strncmp(base, "tmdb:", 5)) {
       snprintf(dst, tam, "%s:%d", base, e);
       return 1;
     }

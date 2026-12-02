@@ -63,7 +63,7 @@ char *rede_baixar(const char *url, int timeout) {
     assert(strstr(url, "/external_ids?api_key=chave-teste"));
     if (tmdbFalha) return NULL;
     if (strstr(url, "/movie/1400336/")) return strdup("{\"id\":1400336,\"imdb_id\":\"tt34966140\"}");
-    if (strstr(url, "/tv/555/")) return strdup("{\"id\":555,\"imdb_id\":\"tt0000555\"}");
+    if (strstr(url, "/tv/555/")) return strdup("{\"nested\":{\"imdb_id\":\"tt9999999\"},\"id\":555,\"imdb_id\":\"tt0000555\"}");
     return strdup("{\"id\":9,\"imdb_id\":null}");
   }
   assert(strstr(url, "/stream/") && strstr(url, ".json"));
