@@ -1,3 +1,4 @@
+// NV_TPK40: diagnostics compile to no-ops; force legacy TU isolation.
 // Ver gifcolecao.h (#141).
 #include "gifcolecao.h"
 #include <stdio.h>
@@ -30,12 +31,13 @@ GcMotivo gifcol_sem_fonte(const char *capa, const unsigned char *magicaCapa) {
 }
 
 GcMotivo gifcol_motivo_arquivo(const char *caminho, int animado, unsigned char magica[4]) {
+  ((void)0);
   unsigned char m[4] = {0, 0, 0, 0};
   FILE *f;
   if (animado > 0) return GC_ANIMA;
-  if (caminho && (f = fopen(caminho, "rb")) != NULL) {
-    if (fread(m, 1, 4, f) != 4) memset(m, 0, 4);
-    fclose(f);
+  if (caminho && (f = (fopen(caminho, "rb"))) != NULL) {
+    if ((fread(m, 1, 4, f)) != 4) memset(m, 0, 4);
+    (fclose(f));
   }
   if (magica) memcpy(magica, m, 4);
   // GIF8 que gif_animado recusou: um quadro so (ou truncado antes do segundo

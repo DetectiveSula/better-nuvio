@@ -1,3 +1,4 @@
+// NV_TPK40: diagnostics compile to no-ops; force legacy TU isolation.
 // GIF animado das capas de colecao (#29) e das fotos de perfil (#45).
 // Ver gif.h para onde anima e por que.
 #include "gif.h"
@@ -28,7 +29,7 @@ static double emscripten_get_now(void) {
 }
 // Mesma pergunta do navigator.deviceMemory, em GB: MemTotal.
 static double gif_js_memoria_gb(void) {
-  FILE *f = fopen("/proc/meminfo", "r");
+  FILE *f = (fopen("/proc/meminfo", "r"));
   char l[128];
   double gb = 0;
   if (!f) return 0;
@@ -36,7 +37,7 @@ static double gif_js_memoria_gb(void) {
     unsigned long kb;
     if (sscanf(l, "MemTotal: %lu kB", &kb) == 1) { gb = kb / (1024.0 * 1024.0); break; }
   }
-  fclose(f);
+  (fclose(f));
   return gb;
 }
 #endif
@@ -80,26 +81,29 @@ static size_t cabecalhoN(const unsigned char *b, size_t n) {
 
 // Le o arquivo inteiro. Devolve NULL (e nao deixa lixo) em qualquer falha.
 static unsigned char *lerTudo(const char *caminho, size_t *n) {
+  ((void)0);
   FILE *f;
   long tam;
   unsigned char *b;
   size_t lidos;
   *n = 0;
   if (!caminho || !caminho[0]) return NULL;
-  f = fopen(caminho, "rb");
+  f = (fopen(caminho, "rb"));
   if (!f) return NULL;
-  fseek(f, 0, SEEK_END);
-  tam = ftell(f);
+  (fseek(f, 0, SEEK_END));
+  tam = (ftell(f));
   rewind(f);
-  if (tam < 14) { fclose(f); return NULL; }
-  b = (unsigned char *)malloc((size_t)tam);
-  if (!b) { fclose(f); return NULL; }
-  lidos = fread(b, 1, (size_t)tam, f);
-  fclose(f);
+  if (tam < 14) { (fclose(f)); return NULL; }
+  b = (unsigned char *)(malloc((size_t)tam));
+  if (!b) { (fclose(f)); return NULL; }
+  lidos = (fread(b, 1, (size_t)tam, f));
+  (fclose(f));
   if (lidos != (size_t)tam) { free(b); return NULL; }
   *n = lidos;
   return b;
 }
+
+#include "gif_prepare.inc"
 
 // ---------------------------------------------------------------- orcamento
 //
@@ -192,7 +196,7 @@ static size_t orcamento(void) {
     else
       printf("[gif] orcamento de animacao: %u MB/s por GIF (deviceMemory=%g GB)\n",
              (unsigned)(orc / (1024 * 1024)), gb);
-    fflush(stdout);
+    (fflush(stdout));
   }
   return orc;
 }
@@ -259,6 +263,7 @@ int gif_mapear(const unsigned char *b, size_t n, GifQuadro *q, int max) {
 }
 
 int gif_animado(const char *caminho) {
+  ((void)0);
   GifQuadro q[2];
   size_t n = 0;
   unsigned char *b = lerTudo(caminho, &n);
@@ -530,7 +535,7 @@ static GifDec *webpAbrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
   if (!WebPAnimDecoderOptionsInit(&op)) { free(b); return NULL; }
   op.color_mode = MODE_RGBA;   // bytes R,G,B,A: o mesmo uint32 que o GIF compoe
   op.use_threads = 0;          // ja estamos num fio proprio
-  d = (GifDec *)calloc(1, sizeof *d);
+  d = (GifDec *)(calloc(1, sizeof *d));
   if (!d) { free(b); return NULL; }
   d->b = b; d->n = n; d->anterior = -1;
   d->wdec = WebPAnimDecoderNew(&dado, &op);
@@ -546,7 +551,7 @@ static GifDec *webpAbrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
   d->saidaW = saidaW; d->saidaH = saidaH;
   // A duracao de cada quadro vem do demux: o decodificador so a da quadro a
   // quadro, e o orcamento (gif_custo) precisa da volta inteira ANTES.
-  d->watraso = (int *)malloc(sizeof(int) * (size_t)d->nq);
+  d->watraso = (int *)(malloc(sizeof(int) * (size_t)d->nq));
   dmx = WebPDemux(&dado);
   if (!d->watraso || !dmx) { if (dmx) WebPDemuxDelete(dmx); gif_dec_fechar(d); return NULL; }
   for (i = 0; i < d->nq; i++) d->watraso[i] = 100;
@@ -559,9 +564,9 @@ static GifDec *webpAbrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
     WebPDemuxReleaseIterator(&it);
   }
   WebPDemuxDelete(dmx);
-  d->saida = (uint32_t *)calloc((size_t)saidaW * saidaH, 4);
-  d->colX = (int *)malloc(sizeof(int) * (size_t)(saidaW + 1));
-  d->linY = (int *)malloc(sizeof(int) * (size_t)(saidaH + 1));
+  d->saida = (uint32_t *)(calloc((size_t)saidaW * saidaH, 4));
+  d->colX = (int *)(malloc(sizeof(int) * (size_t)(saidaW + 1)));
+  d->linY = (int *)(malloc(sizeof(int) * (size_t)(saidaH + 1)));
   if (!d->saida || !d->colX || !d->linY) { gif_dec_fechar(d); return NULL; }
   for (i = 0; i <= saidaW; i++) d->colX[i] = (int)((long)i * d->telaW / saidaW);
   for (i = 0; i <= saidaH; i++) d->linY[i] = (int)((long)i * d->telaH / saidaH);
@@ -586,6 +591,7 @@ int gif_webp_suportado(void) { return 0; }
 
 static GifDec *decAbrir(unsigned char *b, size_t n, int saidaW, int saidaH,
                         int primeiro) {
+  ((void)0);
   GifDec *d;
   GifQuadro *q;
   int nq, telaW, telaH, i, precisaSalvo = 0;
@@ -600,22 +606,22 @@ static GifDec *decAbrir(unsigned char *b, size_t n, int saidaW, int saidaH,
   // de 65535x65535 pediria 17 GB. Nenhuma capa ou avatar chega perto.
   if (telaW < 1 || telaH < 1 || (long)telaW * telaH > GIF_TELA_MAX ||
       saidaW < 1 || saidaH < 1 || saidaW > telaW || saidaH > telaH) { free(b); return NULL; }
-  q = (GifQuadro *)malloc(sizeof *q * (primeiro ? 1 : NV_GIF_MAX_Q));
+  q = (GifQuadro *)(malloc(sizeof *q * (primeiro ? 1 : NV_GIF_MAX_Q)));
   if (!q) { free(b); return NULL; }
   nq = gif_mapear(b, n, q, primeiro ? 1 : NV_GIF_MAX_Q);
   if (nq < (primeiro ? 1 : 2)) { free(q); free(b); return NULL; }
-  { GifQuadro *menor = (GifQuadro *)realloc(q, sizeof *q * (size_t)nq); if (menor) q = menor; }
-  d = (GifDec *)calloc(1, sizeof *d);
+  { GifQuadro *menor = (GifQuadro *)(realloc(q, sizeof *q * (size_t)nq)); if (menor) q = menor; }
+  d = (GifDec *)(calloc(1, sizeof *d));
   if (!d) { free(q); free(b); return NULL; }
   d->b = b; d->n = n; d->q = q; d->nq = nq;
   d->telaW = telaW; d->telaH = telaH; d->saidaW = saidaW; d->saidaH = saidaH;
   d->anterior = -1;
   for (i = 0; i < nq; i++) if (q[i].descarte == 3) precisaSalvo = 1;
-  d->tela = (uint32_t *)calloc((size_t)telaW * telaH, 4);
-  d->salvo = precisaSalvo ? (uint32_t *)calloc((size_t)telaW * telaH, 4) : NULL;
-  d->saida = (uint32_t *)calloc((size_t)saidaW * saidaH, 4);
-  d->colX = (int *)malloc(sizeof(int) * (size_t)(saidaW + 1));
-  d->linY = (int *)malloc(sizeof(int) * (size_t)(saidaH + 1));
+  d->tela = (uint32_t *)(calloc((size_t)telaW * telaH, 4));
+  d->salvo = precisaSalvo ? (uint32_t *)(calloc((size_t)telaW * telaH, 4)) : NULL;
+  d->saida = (uint32_t *)(calloc((size_t)saidaW * saidaH, 4));
+  d->colX = (int *)(malloc(sizeof(int) * (size_t)(saidaW + 1)));
+  d->linY = (int *)(malloc(sizeof(int) * (size_t)(saidaH + 1)));
   if (!d->tela || !d->saida || !d->colX || !d->linY || (precisaSalvo && !d->salvo)) {
     gif_dec_fechar(d);
     return NULL;
@@ -642,14 +648,14 @@ unsigned char *gif_primeiro_rgba(const unsigned char *b, size_t n, int largMax,
   ow = b[6] | (b[7] << 8); oh = b[8] | (b[9] << 8);
   if (ow < 1 || oh < 1 || (long)ow * oh > GIF_TELA_MAX) return NULL;
   gif_tamanho_saida(ow, oh, largMax > 0 ? largMax : ow, &sw, &sh);
-  copia = malloc(n);
+  copia = (malloc(n));
   if (!copia) return NULL;
   memcpy(copia, b, n);
   d = decAbrir(copia, n, sw, sh, 1);
   if (!d) return NULL;
   if (gif_dec_proximo(d, &y0, &y1) == 0) {
     size_t bytes = (size_t)sw * sh * 4;
-    rgba = malloc(bytes);
+    rgba = (malloc(bytes));
     if (rgba) {
       memcpy(rgba, gif_dec_saida(d), bytes);
       if (w) *w = sw;
@@ -736,7 +742,7 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
   total = (size_t)larg * (size_t)alt;
   if (tem && total && p < q->fim) {
     if (total > d->idxCap) {
-      unsigned char *novo = (unsigned char *)realloc(d->idx, total);
+      unsigned char *novo = (unsigned char *)(realloc(d->idx, total));
       if (novo) { d->idx = novo; d->idxCap = total; }
     }
     if (total <= d->idxCap) {
@@ -851,12 +857,13 @@ static void *fioDecode(void *arg) {
 }
 
 GifFio *gif_fio_abrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
+  ((void)0);
   GifFio *f;
   pthread_t t;
   int i;
   GifDec *d = gif_dec_abrir(b, n, saidaW, saidaH);
   if (!d) return NULL;
-  f = (GifFio *)calloc(1, sizeof *f);
+  f = (GifFio *)(calloc(1, sizeof *f));
   if (!f) { gif_dec_fechar(d); return NULL; }
   f->dec = d;
   f->saidaW = saidaW; f->saidaH = saidaH; f->nq = gif_dec_quadros(d);
@@ -865,7 +872,7 @@ GifFio *gif_fio_abrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
   atomic_init(&f->parar, 0);
   for (i = 0; i < GIF_FILA; i++) {
     atomic_init(&f->cheio[i], 0);
-    f->faixa[i] = (unsigned char *)malloc((size_t)saidaW * saidaH * 4);
+    f->faixa[i] = (unsigned char *)(malloc((size_t)saidaW * saidaH * 4));
     if (!f->faixa[i]) break;
   }
   if (i < GIF_FILA || pthread_create(&t, NULL, fioDecode, f) != 0) {
@@ -905,6 +912,7 @@ void gif_fio_devolver(GifFio *f) {
 }
 
 void gif_fio_fechar(GifFio *f) {
+  ((void)0);
   if (!f) return;
   atomic_store(&f->parar, 1);
   soltarFio(f);
@@ -968,9 +976,15 @@ static void soltarFioAtual(void) {
 // Abre o fio de decode para `caminho` num card de `largAlvo`. Deixa `fio`
 // NULL quando o GIF nao anima (e `recusado` quando e pelo orcamento).
 static void abrir(const char *caminho, int largAlvo) {
+  ((void)0);
   size_t n = 0, custo, orc;
-  unsigned char *b = lerTudo(caminho, &n);
+  unsigned char *b = NULL;
   GifQuadro q0[2];
+  if(gif_prepare_poll(caminho,largAlvo,NULL)!=-2){
+    if(!gif_prepare_take(caminho,largAlvo,&fio,&telaW,&telaH,&fioW,&fioH))return;
+    goto prepared_ready;
+  }
+  b=lerTudo(caminho,&n);
   if (!b) return;
   if (gif_webp_suportado() && gif_webp_animado_bytes(b, n)) {
     // Tela do VP8X: largura-1 e altura-1 em 24 bits LE, nos bytes 24 e 27.
@@ -992,10 +1006,11 @@ static void abrir(const char *caminho, int largAlvo) {
   if (!fio) {
     printf("[gif] %dx%d: decodificador nao abriu (tela acima de %d px ou sem memoria): fica a foto\n",
            telaW, telaH, GIF_TELA_MAX);
-    fflush(stdout);
+    (fflush(stdout));
     recusado = 1;
     return;
   }
+prepared_ready:
   gif_fio_tamanho(fio, NULL, NULL, &fioQ);
   nominal = gif_fio_nominal(fio);
   // O ORCAMENTO continua valendo, agora por RITMO (#141): recusado, fica a
@@ -1006,7 +1021,7 @@ static void abrir(const char *caminho, int largAlvo) {
   if (estica == 0.0) {
     printf("[gif] %d quadros %dx%d em %d ms = %.1f MB/s, acima de %.0fx o orcamento de %u MB/s: fica o primeiro quadro\n",
            fioQ, telaW, telaH, nominal, custo / (1024.0 * 1024.0), (double)GIF_ESTICA_MAX, (unsigned)(orc / (1024 * 1024)));
-    fflush(stdout);
+    (fflush(stdout));
     soltarFioAtual();
     recusado = 1;
     return;
@@ -1014,7 +1029,7 @@ static void abrir(const char *caminho, int largAlvo) {
   if (estica > 1.0) {
     printf("[gif] %d quadros %dx%d em %d ms = %.1f MB/s, acima do orcamento de %u MB/s: anima %.2fx mais lento\n",
            fioQ, telaW, telaH, nominal, custo / (1024.0 * 1024.0), (unsigned)(orc / (1024 * 1024)), estica);
-    fflush(stdout);
+    (fflush(stdout));
   }
   texW = texH = 0;
   proxTroca = 0.0;
@@ -1022,29 +1037,31 @@ static void abrir(const char *caminho, int largAlvo) {
   contouVolta = 0;
   printf("[gif] %d quadros %dx%d -> %dx%d, %d ms por volta: decode nativo em fio proprio\n",
          fioQ, telaW, telaH, fioW, fioH, nominal);
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 static void subir(const GifFaixa *f) {
-  glBindTexture(GL_TEXTURE_2D, tex);
+  ((void)0);
+  (glBindTexture(GL_TEXTURE_2D, tex));
   if (texW != fioW || texH != fioH) {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, fioW, fioH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
+    (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, fioW, fioH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL));
     texW = fioW; texH = fioH;
   }
   // SO AS LINHAS QUE MUDARAM. Linhas inteiras sao contiguas no buffer, entao
   // uma faixa e um glTexSubImage2D so (WebGL 1 nao tem UNPACK_ROW_LENGTH).
   if (f->y1 > f->y0) {
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, f->y0, fioW, f->y1 - f->y0,
-                    GL_RGBA, GL_UNSIGNED_BYTE, f->px);
+    (glTexSubImage2D(GL_TEXTURE_2D, 0, 0, f->y0, fioW, f->y1 - f->y0,
+                    GL_RGBA, GL_UNSIGNED_BYTE, f->px));
     gfx_vidro_sujar();   // mesmo nome, outra imagem: o hash do vidro nao ve
   }
 }
 
 GLuint gif_textura(const char *caminho, int largAlvo) {
+  ((void)0);
   double agora;
   int k;
   if (!caminho || !caminho[0] || largAlvo < 8) return 0;
@@ -1064,9 +1081,10 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
     soltarFioAtual();
     abrir(caminho, largAlvo);
   }
+  if(!recusado && !fio && gif_prepare_poll(caminho,largAlvo,NULL)!=-2) abrir(caminho,largAlvo);
   if (recusado || !fio) return 0;
   if (!tex) {
-    glGenTextures(1, &tex);
+    (glGenTextures(1, &tex));
     if (!tex) return 0;
   }
 
@@ -1093,7 +1111,7 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
       gif_fio_medida(fio, &nq, &ms);
       printf("[gif] deu a volta nos %d quadros em %.0f ms (nominal %d ms; decode %.1f ms por quadro)\n",
              fioQ, agora - inicioVolta, nominal, nq ? ms / nq : 0.0);
-      fflush(stdout);
+      (fflush(stdout));
     }
   }
   if (mostrou && agora - proxTroca > NV_GIF_REALINHA_MS) proxTroca = agora;
@@ -1101,6 +1119,8 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
 }
 
 void gif_parar(void) {
+  gif_prepare_cancel();
+  ((void)0);
   if (!preso[0]) return;
   soltarFioAtual();
   preso[0] = 0;
@@ -1114,13 +1134,14 @@ void gif_parar(void) {
 // A textura `tex` NAO sai: e pequena (o tamanho do card) e quem chama guarda o
 // nome dela entre amostras; apaga-la deixaria esse nome apontando para nada.
 void gif_ocioso(void) {
+  ((void)0);
   double agora;
   if (!preso[0]) return;
   agora = emscripten_get_now();
   if (agora - ultimoUso < NV_GIF_OCIOSO_MS) return;
   if (!recusado) {
     printf("[gif] ninguem desenha o GIF ha %.0f ms: animacao solta\n", agora - ultimoUso);
-    fflush(stdout);
+    (fflush(stdout));
   }
   gif_parar();
 }
@@ -1132,11 +1153,16 @@ int gif_recusou(const char *caminho) {
 #else   /* webOS e Mac: sem animacao. Ver o cabecalho de gif.h. */
 
 GLuint gif_textura(const char *caminho, int largAlvo) {
+  ((void)0);
   (void)caminho; (void)largAlvo;
   return 0;
 }
-void gif_parar(void) {}
-void gif_ocioso(void) {}
+void gif_parar(void) {
+  ((void)0);}
+void gif_ocioso(void) {
+  ((void)0);}
 int gif_recusou(const char *caminho) { (void)caminho; return 0; }
 
 #endif
+
+int gif_preparar(const char *p,int width,unsigned char magic[4]){return gif_prepare_poll(p,width,magic);}

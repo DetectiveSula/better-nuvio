@@ -1,3 +1,4 @@
+// NV_TPK40: diagnostics compile to no-ops; force legacy TU isolation.
 #include "setor.h"
 #include "gfx.h"
 #include "tex_cache.h"
@@ -20,7 +21,7 @@
 // desfoque e a luz assada ja a desligou em volta de varios desenhos.
 static int blendLigado = 1;
 static void gfxBlend(int on) {
-  if (on) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+  if (on) (glEnable(GL_BLEND)); else (glDisable(GL_BLEND));
   blendLigado = on ? 1 : 0;
 }
 
@@ -1835,9 +1836,9 @@ static const struct { int sdf, cover; } PRECISA[GFX_NMODOS] = {
 };
 
 static GLuint compila(GLenum tipo, const char *src) {
-  GLuint s = glCreateShader(tipo);
+  GLuint s = (glCreateShader(tipo));
   glShaderSource(s, 1, &src, NULL);
-  glCompileShader(s);
+  (glCompileShader(s));
   GLint ok = 0; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
   if (!ok) { char log[700]; glGetShaderInfoLog(s, 700, NULL, log); printf("gfx shader: %s\n", log); }
   return s;
@@ -1855,11 +1856,11 @@ static int progMontar(int m) {
            FS_CABECA, m == GFX_CARD_HERO ? "#define HERO_CARD\n" : "",
            PRECISA[m].sdf ? FS_SDF : "", PRECISA[m].cover ? FS_COVER : "",
            FS_CORPO[m == GFX_CARD_HERO ? GFX_CARD : m]);
-  GLuint p = glCreateProgram();
+  GLuint p = (glCreateProgram());
   glAttachShader(p, vs);
   glAttachShader(p, compila(GL_FRAGMENT_SHADER, fonte));
   glBindAttribLocation(p, 0, "aPos");
-  glLinkProgram(p);
+  (glLinkProgram(p));
   GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
   if (!ok) { char log[700]; glGetProgramInfoLog(p, 700, NULL, log);
              printf("gfx link modo %d: %s\n", m, log); return 0; }
@@ -1914,7 +1915,7 @@ static int progMontar(int m) {
   progs[m].margemAtual = 0.0f;   // o default de um uniform recem-linkado e 0
   progs[m].leveAtual = 0.0f;
   progs[m].ditherAtual = -1.0f;
-  glUseProgram(p);
+  (glUseProgram(p));
   glUniform2f(progs[m].tela, NV_TELA_W, NV_TELA_H);
   // O default de um uniform recem-linkado e 0: o pedaco tem de nascer inteiro.
   if (progs[m].sub >= 0) glUniform4f(progs[m].sub, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -1940,7 +1941,7 @@ int gfx_iniciar(void) {
     if (m == GFX_VIDRO || m >= GFX_COPIA_EASU) continue;   // sob demanda: progMontar em gfx_rect
     if (!progMontar(m)) return 0;
   }
-  glUseProgram(progs[GFX_CARD].prog);
+  (glUseProgram(progs[GFX_CARD].prog));
   progAtual = GFX_CARD;
 
   // O quad vai num BUFFER, nao num ponteiro para memoria do processo.
@@ -1961,7 +1962,7 @@ int gfx_iniciar(void) {
     GLuint vbo = 0;
     glGenBuffers(1, &vbo);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
+    (glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW));
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
   }
@@ -2470,6 +2471,7 @@ static void ambPintar(float alfa);
 // instead of painting a screen nobody sees.
 void gfx_ambiente_coberto(void) { ambPendente = 0; ambIntacta = 0; }
 void gfx_ambiente_descarregar(void) {
+  ((void)0);
   int rec;
   float g;
   dinDescarregar();
@@ -2480,11 +2482,11 @@ void gfx_ambiente_descarregar(void) {
   // O mesmo vale para a opacidade de grupo: o pedido foi feito com ela em 1.
   rec = recorteAtivo;
   g = gfx_opacidade_grupo;
-  if (rec) { glDisable(GL_SCISSOR_TEST); recorteAtivo = 0; }
+  if (rec) { (glDisable(GL_SCISSOR_TEST)); recorteAtivo = 0; }
   gfx_opacidade_grupo = 1.0f;
   ambPintar(ambPendAlfa);
   gfx_opacidade_grupo = g;
-  if (rec) { glEnable(GL_SCISSOR_TEST); recorteAtivo = 1; }
+  if (rec) { (glEnable(GL_SCISSOR_TEST)); recorteAtivo = 1; }
 }
 // O fundo pendente SO FORA de `furo` (coordenadas de quem chama), que um painel
 // opaco pinta em seguida com alfa 1: as mesmas faixas uSub de gfx_sombra_vazada,
@@ -2513,7 +2515,7 @@ void gfx_ambiente_descarregar_fora(const GfxRect *furos, int n) {
   ambPendente = 0;
   rec = recorteAtivo;
   g = gfx_opacidade_grupo;
-  if (rec) { glDisable(GL_SCISSOR_TEST); recorteAtivo = 0; }
+  if (rec) { (glDisable(GL_SCISSOR_TEST)); recorteAtivo = 0; }
   gfx_opacidade_grupo = 1.0f;
   memcpy(sub, subAtual, sizeof sub);
   ys[ny++] = 0.0f; ys[ny++] = 1.0f;
@@ -2540,7 +2542,7 @@ void gfx_ambiente_descarregar_fora(const GfxRect *furos, int n) {
   }
   memcpy(subAtual, sub, sizeof sub);
   gfx_opacidade_grupo = g;
-  if (rec) { glEnable(GL_SCISSOR_TEST); recorteAtivo = 1; }
+  if (rec) { (glEnable(GL_SCISSOR_TEST)); recorteAtivo = 1; }
 }
 // O pendente pintado JA com um veu de cor (cr, cg, cb) a `va` por cima, numa
 // passada opaca: o GFX_SNAP faz mix(textura, cor, uFoco), que e o pixel do
@@ -2795,7 +2797,7 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   if (clearCor) {
     GFX_OUTRO_INI();
     glClearColor(cr, cg, cb, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    (glClear(GL_COLOR_BUFFER_BIT));
     GFX_OUTRO_FIM();
     ambIntacta = 0;
     return;
@@ -2806,7 +2808,7 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
     if (blendLigado && !comAmb && !opaco) gfx_fill_gpu_mist += ag;
   }
   Programa *P = &progs[modo];
-  if (progAtual != (int)modo) { glUseProgram(P->prog); progAtual = (int)modo; gfx_n_prog++; }
+  if (progAtual != (int)modo) { (glUseProgram(P->prog)); progAtual = (int)modo; gfx_n_prog++; }
   // Uniform que o shader do modo nao declara volta como -1 do link; passar -1
   // ao glUniform e no-op valido mas ainda paga a travessia da chamada GL. Num
   // quadro tipico da home sao centenas de gfx_rect, a maioria em modos que nao
@@ -2866,16 +2868,16 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   if (duplo) {
     UNI1(UC_TEXASPB, P->texAspB, camAspB);
     UNI1(UC_ALFAB, P->alfaB, camAlfaB * gfx_opacidade_grupo);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, camTexB);
-    glActiveTexture(GL_TEXTURE0);
+    (glActiveTexture(GL_TEXTURE2));
+    (glBindTexture(GL_TEXTURE_2D, camTexB));
+    (glActiveTexture(GL_TEXTURE0));
   }
   if (P->ambOn >= 0) {
     UNI1(UC_AMBON, P->ambOn, comAmb || veuAmb ? 1.0f : 0.0f);
     if (comAmb || veuAmb) {
-      glActiveTexture(GL_TEXTURE1);
-      glBindTexture(GL_TEXTURE_2D, ambFonte);
-      glActiveTexture(GL_TEXTURE0);
+      (glActiveTexture(GL_TEXTURE1));
+      (glBindTexture(GL_TEXTURE_2D, ambFonte));
+      (glActiveTexture(GL_TEXTURE0));
     }
   }
   // Altura em pixels do ALVO (o layout e 1920x1080; em retina ou num snapshot
@@ -2927,25 +2929,26 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   if (P->cor >= 0)    UNI4(UC_COR, P->cor, cr, cg, cb, ca * gfx_opacidade_grupo);
   if (modo == GFX_VIDRO) vidroAplicar(P, r);
   if (tex && tex != texAtual) {
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, tex);
+    (glActiveTexture(GL_TEXTURE0));
+    (glBindTexture(GL_TEXTURE_2D, tex));
     texAtual = tex;
     gfx_n_bind++;
   }
   { int semMistura = (comAmb || opaco) && blendLigado;
-    if (semMistura) glDisable(GL_BLEND);
+    if (semMistura) (glDisable(GL_BLEND));
     if (perftv_enabled) {
       perftv_blur += modo == GFX_BLUR;
       perftv_glass += modo == GFX_VIDRO;
     }
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    if (semMistura) glEnable(GL_BLEND); }
+    if(!giroOn && !miniAtiva && r.w>0 && r.h>0 && subAtual[0]<=subAtual[2] && subAtual[1]<=subAtual[3] && fillGpuArea(r,subAtual)==0.0) { /* Wholly clipped: no fragment can reach the target. */ }
+    else (glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+    if (semMistura) (glEnable(GL_BLEND)); }
   if (comAmb || veuAmb) {
     // Solta a luz da unidade 1: ela volta a ser ALVO em gfx_ambiente_preparar,
     // e alvo ligado a uma unidade e o laco que o GLES deixa indefinido.
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
+    (glActiveTexture(GL_TEXTURE1));
+    (glBindTexture(GL_TEXTURE_2D, 0));
+    (glActiveTexture(GL_TEXTURE0));
   }
   ambIntacta = 0;
 #ifdef NV_PERF_FINO
@@ -3037,9 +3040,9 @@ int gfx_hero_camadas(GfxRect r, GfxModo modo, GLuint texA, float aspA, float alf
   // Solta a camada B da unidade 2: a textura pode ser a de um cartao que vem
   // logo abaixo, e um objeto ligado em duas unidades ao mesmo tempo nao e
   // garantido igual em todo driver.
-  glActiveTexture(GL_TEXTURE2);
-  glBindTexture(GL_TEXTURE_2D, 0);
-  glActiveTexture(GL_TEXTURE0);
+  (glActiveTexture(GL_TEXTURE2));
+  (glBindTexture(GL_TEXTURE_2D, 0));
+  (glActiveTexture(GL_TEXTURE0));
   return 1;
 }
 // A LUZ DA "DINAMICA IMERSIVA" E ASSADA NUM QUADRO PEQUENO. MEDIDO na C9 do
@@ -3067,7 +3070,7 @@ static int ambFalhou;
 // janela, fora da ampliacao.
 static GLint fboLigado(void) {
   GLint f = 0;
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &f);
+  (glGetIntegerv(GL_FRAMEBUFFER_BINDING, &f));
   return f;
 }
 
@@ -3081,25 +3084,25 @@ static GLint fboLigado(void) {
 static int ambCriarAlvos(GLuint *tex, GLuint *fbo, int n) {
   GLint ant = fboLigado();
   int k, ok = 1;
-  glActiveTexture(GL_TEXTURE0);
+  (glActiveTexture(GL_TEXTURE0));
   for (k = 0; k < n; k++) {
-    glGenTextures(1, &tex[k]);
-    glBindTexture(GL_TEXTURE_2D, tex[k]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, AMB_W, AMB_H, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    (glGenTextures(1, &tex[k]));
+    (glBindTexture(GL_TEXTURE_2D, tex[k]));
+    (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, AMB_W, AMB_H, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
     glGenFramebuffers(1, &fbo[k]);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo[k]);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[k], 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) ok = 0;
+    (glBindFramebuffer(GL_FRAMEBUFFER, fbo[k]));
+    (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[k], 0));
+    if ((glCheckFramebufferStatus(GL_FRAMEBUFFER)) != GL_FRAMEBUFFER_COMPLETE) ok = 0;
   }
-  glBindTexture(GL_TEXTURE_2D, 0);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindTexture(GL_TEXTURE_2D, 0));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   gfx_tex_esquecer(0);  // os binds acima foram por fora do gfx_rect
   if (!ok) {
-    glDeleteFramebuffers(n, fbo); glDeleteTextures(n, tex);
+    glDeleteFramebuffers(n, fbo); (glDeleteTextures(n, tex));
     memset(fbo, 0, sizeof(GLuint) * (size_t)n); memset(tex, 0, sizeof(GLuint) * (size_t)n);
   }
   return ok;
@@ -3114,24 +3117,24 @@ static void ambAssarEm(GLuint fbo, void (*pintar)(void *), void *ctx) {
   float g = gfx_opacidade_grupo, desl = gfx_desliza_atual;
   GLboolean tesoura;
   GFX_OUTRO_INI();
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fboAnt);
-  glGetIntegerv(GL_VIEWPORT, vpAnt);
+  (glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fboAnt));
+  (glGetIntegerv(GL_VIEWPORT, vpAnt));
   tesoura = glIsEnabled(GL_SCISSOR_TEST);
-  if (tesoura) glDisable(GL_SCISSOR_TEST);
+  if (tesoura) (glDisable(GL_SCISSOR_TEST));
   recAnt = recorteAtivo; recorteAtivo = 0;
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, 0);
+  (glActiveTexture(GL_TEXTURE0));
+  (glBindTexture(GL_TEXTURE_2D, 0));
   texAtual = 0;
-  glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+  (glBindFramebuffer(GL_FRAMEBUFFER, fbo));
   telaW = AMB_W; telaH = AMB_H;
-  glViewport(0, 0, AMB_W, AMB_H);
+  (glViewport(0, 0, AMB_W, AMB_H));
   // A mistura e posta, nao lembrada: quem desliga por fora (gpunivel, player)
   // nao passa pelo gfxBlend, e o cache pode mentir. Sem ela a luz SUBSTITUI o
   // clear em vez de somar (tests/fundo_assado.sh, caso 3).
   gfxBlend(1);
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
-  glClear(GL_COLOR_BUFFER_BIT);
+  (glClear(GL_COLOR_BUFFER_BIT));
   ambPendente = 0; ambIntacta = 0;   // a luz pendente e da tela, nao do assado
   dinAnt = dinPendente; dinPendente = 0;
   gfx_opacidade_grupo = 1.0f; gfx_desliza_atual = 0.0f;
@@ -3144,9 +3147,9 @@ static void ambAssarEm(GLuint fbo, void (*pintar)(void *), void *ctx) {
   ambPendente = pend; ambIntacta = intacta; dinPendente = dinAnt;
   gfxBlend(blendAnt);
   telaW = twAnt; telaH = thAnt;
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt);
-  glViewport(vpAnt[0], vpAnt[1], vpAnt[2], vpAnt[3]);
-  if (tesoura) glEnable(GL_SCISSOR_TEST);
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt));
+  (glViewport(vpAnt[0], vpAnt[1], vpAnt[2], vpAnt[3]));
+  if (tesoura) (glEnable(GL_SCISSOR_TEST));
   recorteAtivo = recAnt;
   GFX_OUTRO_FIM();
 }
@@ -3319,9 +3322,9 @@ void gfx_fundo_din_desenhar(const float topo[3], float queda) {
     if (dinAdiadoOk < 0) {
 #ifdef NV_ANDROID
       GLint fboAnt = fboLigado(), bitsA = 0;
-      if (fboAnt) glBindFramebuffer(GL_FRAMEBUFFER, 0);
-      glGetIntegerv(GL_ALPHA_BITS, &bitsA);
-      if (fboAnt) glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt);
+      if (fboAnt) (glBindFramebuffer(GL_FRAMEBUFFER, 0));
+      (glGetIntegerv(GL_ALPHA_BITS, &bitsA));
+      if (fboAnt) (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt));
       dinAdiadoOk = bitsA >= 8;
       printf("[fundo-din] adiado para o fim do quadro: %s (alfa da janela %d bits)\n",
              dinAdiadoOk ? "sim" : "nao", (int)bitsA);
@@ -3334,7 +3337,7 @@ void gfx_fundo_din_desenhar(const float topo[3], float queda) {
     if (dinAdiado) {
       GFX_OUTRO_INI();
       glClearColor(0.0f, 0.0f, 0.0f, 0.0f);   // alfa 0: a cobertura comeca vazia
-      glClear(GL_COLOR_BUFFER_BIT);
+      (glClear(GL_COLOR_BUFFER_BIT));
       GFX_OUTRO_FIM();
       dinNOp = 0;
     }
@@ -3356,7 +3359,7 @@ static void dinPintar(float y0) {
   int bl = blendLigado, rec = recorteAtivo;
   if (y0 >= 1.0f) return;
   ESC_REAL_INI();
-  if (rec) { glDisable(GL_SCISSOR_TEST); recorteAtivo = 0; }
+  if (rec) { (glDisable(GL_SCISSOR_TEST)); recorteAtivo = 0; }
   memcpy(sub, subAtual, sizeof sub);
   subAtual[0] = 0.0f; subAtual[1] = y0 > 0.0f ? y0 : 0.0f; subAtual[2] = 1.0f; subAtual[3] = 1.0f;
   gfx_tex_aspect_atual = 0.0f; gfx_desliza_atual = 0.0f; gfx_opacidade_grupo = 1.0f;
@@ -3365,7 +3368,7 @@ static void dinPintar(float y0) {
   gfxBlend(bl);
   memcpy(subAtual, sub, sizeof sub);
   gfx_tex_aspect_atual = aspAnt; gfx_desliza_atual = deslAnt; gfx_opacidade_grupo = g;
-  if (rec) { glEnable(GL_SCISSOR_TEST); recorteAtivo = 1; }
+  if (rec) { (glEnable(GL_SCISSOR_TEST)); recorteAtivo = 1; }
   ESC_REAL_FIM();
 }
 static void dinDescarregar(void) {
@@ -3395,7 +3398,7 @@ static void dinResolverAdiado(void) {
   float ys[2 * DIN_NOP + 2];
   int bl = blendLigado, rec = recorteAtivo, ny = 0, i, k;
   ESC_REAL_INI();
-  if (rec) { glDisable(GL_SCISSOR_TEST); recorteAtivo = 0; }
+  if (rec) { (glDisable(GL_SCISSOR_TEST)); recorteAtivo = 0; }
   memcpy(sub, subAtual, sizeof sub);
   gfx_tex_aspect_atual = 0.0f; gfx_desliza_atual = 0.0f; gfx_opacidade_grupo = 1.0f;
   gfxBlend(1);
@@ -3441,7 +3444,7 @@ static void dinResolverAdiado(void) {
   // furos resolvem o fundo antes de abrir o buraco (gfx_furo, gfx_furo_raio).
   if (dinNOp > 0) {
     float ex = (float)telaW / NV_TELA_W, ey = (float)telaH / NV_TELA_H;
-    glEnable(GL_SCISSOR_TEST);
+    (glEnable(GL_SCISSOR_TEST));
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     for (i = 0; i < dinNOp; i++) {
@@ -3449,17 +3452,17 @@ static void dinResolverAdiado(void) {
       int y0 = (int)floorf((NV_TELA_H - (dinOp[i].y + dinOp[i].h)) * ey + 0.5f);
       int y1 = (int)floorf((NV_TELA_H - dinOp[i].y) * ey + 0.5f);
       if (x1 <= x0 || y1 <= y0) continue;
-      glScissor(x0, y0, x1 - x0, y1 - y0);
-      glClear(GL_COLOR_BUFFER_BIT);
+      (glScissor(x0, y0, x1 - x0, y1 - y0));
+      (glClear(GL_COLOR_BUFFER_BIT));
     }
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    if (rec) glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]);
-    else glDisable(GL_SCISSOR_TEST);
+    if (rec) (glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]));
+    else (glDisable(GL_SCISSOR_TEST));
   }
   gfxBlend(bl);
   memcpy(subAtual, sub, sizeof sub);
   gfx_tex_aspect_atual = aspAnt; gfx_desliza_atual = deslAnt; gfx_opacidade_grupo = g;
-  if (rec) { glEnable(GL_SCISSOR_TEST); recorteAtivo = 1; }
+  if (rec) { (glEnable(GL_SCISSOR_TEST)); recorteAtivo = 1; }
   dinNOp = 0;
   ESC_REAL_FIM();
 }
@@ -3554,13 +3557,13 @@ void gfx_cor_painel(GfxRect r, float raio, float cr, float cg, float cb, float c
   if (ambPendente) gfx_ambiente_descarregar();   // o clear do miolo cobriria o fundo
   // o interior: clear na cor do painel
   { float cc[4];
-    glGetFloatv(GL_COLOR_CLEAR_VALUE, cc);
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(sx0, sy0, sx1 - sx0, sy1 - sy0);
+    (glGetFloatv(GL_COLOR_CLEAR_VALUE, cc));
+    (glEnable(GL_SCISSOR_TEST));
+    (glScissor(sx0, sy0, sx1 - sx0, sy1 - sy0));
     glClearColor(cr, cg, cb, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    (glClear(GL_COLOR_BUFFER_BIT));
     glClearColor(cc[0], cc[1], cc[2], cc[3]);
-    glDisable(GL_SCISSOR_TEST); }
+    (glDisable(GL_SCISSOR_TEST)); }
   area = ((r.w - 2.0f * m) * (r.h - 2.0f * m)) / (NV_TELA_W * NV_TELA_H);
   gfx_fill += area; gfx_fill_modo[GFX_COR] += area;
   if (area >= 0.5f) gfx_n_cheio++;
@@ -3799,26 +3802,26 @@ static const char *VID_FS =
 
 static void vidLiberar(void) {
   GLuint t[5] = { vidGrab, vidH2, vidQa, vidQb, vidRuido }, f[3] = { vidH2Fbo, vidQaFbo, vidQbFbo };
-  glDeleteTextures(5, t); glDeleteFramebuffers(3, f);
+  (glDeleteTextures(5, t)); glDeleteFramebuffers(3, f);
   vidGrab = vidH2 = vidQa = vidQb = vidRuido = vidH2Fbo = vidQaFbo = vidQbFbo = 0;
   if (vidProg) glDeleteProgram(vidProg);
   vidProg = 0; vidW = vidH = 0;
-  glDeleteTextures(VID_NSLOTS, vidSlot); glDeleteFramebuffers(VID_NSLOTS, vidSlotFbo);
+  (glDeleteTextures(VID_NSLOTS, vidSlot)); glDeleteFramebuffers(VID_NSLOTS, vidSlotFbo);
   memset(vidSlot, 0, sizeof vidSlot); memset(vidSlotFbo, 0, sizeof vidSlotFbo);
   memset(vidroSlotValido, 0, sizeof vidroSlotValido);
-  glDeleteTextures(1, &vidFundo); glDeleteFramebuffers(1, &vidFundoFbo);
+  (glDeleteTextures(1, &vidFundo)); glDeleteFramebuffers(1, &vidFundoFbo);
   vidFundo = vidFundoFbo = 0; fundoValido = 0;
   gfx_tex_esquecer(0);
 }
 static GLuint vidTex(int w, int h, GLenum fmt) {
   GLuint t = 0;
-  glGenTextures(1, &t);
-  glBindTexture(GL_TEXTURE_2D, t);
-  glTexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, fmt, GL_UNSIGNED_BYTE, NULL);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glGenTextures(1, &t));
+  (glBindTexture(GL_TEXTURE_2D, t));
+  (glTexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, fmt, GL_UNSIGNED_BYTE, NULL));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   return t;
 }
 // Alvo de render: GL_RGB, o formato que a C9 desenha certo (ambCriarAlvos);
@@ -3829,10 +3832,10 @@ static int vidAlvo(GLuint *t, GLuint *f, int w, int h) {
   for (i = 0; i < 2; i++) {
     *t = vidTex(w, h, fmt[i]);
     glGenFramebuffers(1, f);
-    glBindFramebuffer(GL_FRAMEBUFFER, *f);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *t, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) return 1;
-    glDeleteFramebuffers(1, f); glDeleteTextures(1, t); *f = *t = 0;
+    (glBindFramebuffer(GL_FRAMEBUFFER, *f));
+    (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *t, 0));
+    if ((glCheckFramebufferStatus(GL_FRAMEBUFFER)) == GL_FRAMEBUFFER_COMPLETE) return 1;
+    glDeleteFramebuffers(1, f); (glDeleteTextures(1, t)); *f = *t = 0;
   }
   return 0;
 }
@@ -3847,21 +3850,21 @@ static void vidRuidoPreparar(void) {
   unsigned char *px;
   unsigned i;
   if (vidRuido) return;
-  px = malloc(VID_RUIDO_N * VID_RUIDO_N * 4);
+  px = (malloc(VID_RUIDO_N * VID_RUIDO_N * 4));
   if (!px) return;
   for (i = 0; i < VID_RUIDO_N * VID_RUIDO_N; i++) {
     unsigned a = vidHash32(i ^ 0x9E3779B9u) >> 24, b = vidHash32(i ^ 0x85EBCA6Bu) >> 24;
     px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = (unsigned char)((a + b + 1) / 2); px[i * 4 + 3] = 255;
   }
-  glActiveTexture(GL_TEXTURE0);
-  glGenTextures(1, &vidRuido);
-  glBindTexture(GL_TEXTURE_2D, vidRuido);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VID_RUIDO_N, VID_RUIDO_N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-  glBindTexture(GL_TEXTURE_2D, 0);
+  (glActiveTexture(GL_TEXTURE0));
+  (glGenTextures(1, &vidRuido));
+  (glBindTexture(GL_TEXTURE_2D, vidRuido));
+  (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, VID_RUIDO_N, VID_RUIDO_N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT));
+  (glBindTexture(GL_TEXTURE_2D, 0));
   gfx_tex_esquecer(0);
   free(px);
 }
@@ -3873,13 +3876,13 @@ static int vidPreparar(void) {
   if (vidW == telaW && vidH == telaH && vidH2) return 1;
   if (vidW) vidLiberar();
   ant = fboLigado();
-  glActiveTexture(GL_TEXTURE0);
+  (glActiveTexture(GL_TEXTURE0));
   if (!vidProg) {
-    vidProg = glCreateProgram();
+    vidProg = (glCreateProgram());
     vs = compila(GL_VERTEX_SHADER, VID_VS); fs = compila(GL_FRAGMENT_SHADER, VID_FS);
     glAttachShader(vidProg, vs); glAttachShader(vidProg, fs);
     glBindAttribLocation(vidProg, 0, "aPos");
-    glLinkProgram(vidProg);
+    (glLinkProgram(vidProg));
     glDeleteShader(vs); glDeleteShader(fs);
     glGetProgramiv(vidProg, GL_LINK_STATUS, &ok);
     if (!ok) { printf("[vidro] desfoque sem programa: vidro chapado\n"); vidFalhou = 1; return 0; }
@@ -3894,8 +3897,8 @@ static int vidPreparar(void) {
   ok = vidAlvo(&vidH2, &vidH2Fbo, vidBw, vidBh) &&
        vidAlvo(&vidQa, &vidQaFbo, vidBw / 2, vidBh / 2) &&
        vidAlvo(&vidQb, &vidQbFbo, vidBw / 2, vidBh / 2);
-  glBindTexture(GL_TEXTURE_2D, 0);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindTexture(GL_TEXTURE_2D, 0));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   gfx_tex_esquecer(0);
   vidW = telaW; vidH = telaH;
   if (!ok) { printf("[vidro] alvos do desfoque incompletos: vidro chapado\n"); vidLiberar(); vidFalhou = 1; return 0; }
@@ -3905,16 +3908,16 @@ static int vidPreparar(void) {
 // (x0, y0, x1, y1, origem embaixo), amostras a +-o em UV.
 static void vidPassada(GLuint src, GLuint fbo, int w, int h, const float uv[][4], int n, float ox, float oy) {
   int i;
-  glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-  glViewport(0, 0, w, h);
+  (glBindFramebuffer(GL_FRAMEBUFFER, fbo));
+  (glViewport(0, 0, w, h));
   // Nothing outside the regions is read (vidroFundoFechar), so a tiler need not
   // load the old target. A clear, not the discard: defined contents (#318).
-  glClear(GL_COLOR_BUFFER_BIT);
+  (glClear(GL_COLOR_BUFFER_BIT));
   glUniform2f(vidLocO, ox, oy);
-  glBindTexture(GL_TEXTURE_2D, src);
+  (glBindTexture(GL_TEXTURE_2D, src));
   for (i = 0; i < n; i++) {
     glUniform4f(vidLocR, uv[i][0], uv[i][1], uv[i][2], uv[i][3]);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    (glDrawArrays(GL_TRIANGLE_STRIP, 0, 4));
     gfx_vidro_fill += (double)w * h * (uv[i][2] - uv[i][0]) * (uv[i][3] - uv[i][1]) /
                       ((double)telaRealW * telaRealH);
   }
@@ -3954,20 +3957,20 @@ static int vidCapturar(const float reg[][4], int n, GLuint dst, GLuint dstFbo, G
   if (!k) return 0;
   GFX_OUTRO_INI();
   fboAnt = fboLigado();
-  glGetIntegerv(GL_VIEWPORT, vp);
+  (glGetIntegerv(GL_VIEWPORT, vp));
   tesoura = glIsEnabled(GL_SCISSOR_TEST);
-  if (tesoura) glDisable(GL_SCISSOR_TEST);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, vidGrab);
+  if (tesoura) (glDisable(GL_SCISSOR_TEST));
+  (glActiveTexture(GL_TEXTURE0));
+  (glBindTexture(GL_TEXTURE_2D, vidGrab));
   // A saved backdrop excludes foreground even when this frame adds a region.
   for (i = 0; !source && i < k; i++) {
     x0 = (int)floorf(uv[i][0] * telaW); x1 = (int)ceilf(uv[i][2] * telaW);
     y0 = (int)floorf(uv[i][1] * telaH); y1 = (int)ceilf(uv[i][3] * telaH);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0);
+    (glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0, y1 - y0));
     copia += (double)(x1 - x0) * (y1 - y0);
   }
-  glDisable(GL_BLEND);
-  glUseProgram(vidProg);
+  (glDisable(GL_BLEND));
+  (glUseProgram(vidProg));
   glUniform1i(vidLocT, 0);
   // Down to 1/4 of the 1080p chain as box filters: four bilinear taps at +-o
   // texels average a 2o+2 square. Uncapped, the old 2x2 to 1/2 then 2x2 to
@@ -3988,11 +3991,11 @@ static int vidCapturar(const float reg[][4], int n, GLuint dst, GLuint dstFbo, G
     vidPassada(vidQa, vidQbFbo, qw, qh, uv, k, 0.35f / qw, 0.35f / qh);
     vidPassada(vidQb, dstFbo, qw, qh, uv, k, 0.75f / qw, 0.75f / qh);
   }
-  glBindTexture(GL_TEXTURE_2D, 0);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt);
-  glViewport(vp[0], vp[1], vp[2], vp[3]);
-  if (tesoura) glEnable(GL_SCISSOR_TEST);
-  if (blendLigado) glEnable(GL_BLEND);
+  (glBindTexture(GL_TEXTURE_2D, 0));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt));
+  (glViewport(vp[0], vp[1], vp[2], vp[3]));
+  if (tesoura) (glEnable(GL_SCISSOR_TEST));
+  if (blendLigado) (glEnable(GL_BLEND));
   progAtual = -1; texAtual = 0;
   gfx_vidro_capturas++;
   gfx_vidro_copia += copia / ((double)telaRealW * telaRealH);
@@ -4043,8 +4046,8 @@ static void vidroFundoFechar(void) {
     if (!vidFundo) {
       GLint ant = fboLigado();
       int ok = vidAlvo(&vidFundo, &vidFundoFbo, vidBw / 2, vidBh / 2);
-      glBindTexture(GL_TEXTURE_2D, 0);
-      glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+      (glBindTexture(GL_TEXTURE_2D, 0));
+      (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
       gfx_tex_esquecer(0);
       if (!ok) return;
     }
@@ -4103,8 +4106,8 @@ static GLuint vidroFonte(GfxRect r) {
   if (!*tex) {
     GLint ant = fboLigado();
     int ok = vidAlvo(tex, fbo, vidBw / 2, vidBh / 2);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+    (glBindTexture(GL_TEXTURE_2D, 0));
+    (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
     gfx_tex_esquecer(0);
     if (!ok) return 0;
   }
@@ -4156,9 +4159,9 @@ static void vidroAplicar(Programa *P, GfxRect r) {
   UNI4(UC_VID + VID_AMOSTRA, u[VID_AMOSTRA], (r.x + r.w * 0.5f) / NV_TELA_W, 1.0f - (r.y + r.h * 0.5f) / NV_TELA_H,
        r.w * 0.25f / NV_TELA_W, r.h * 0.25f / NV_TELA_H);
   UNI2(UC_VID + VID_RUIDOESC, u[VID_RUIDOESC], (float)telaW / VID_RUIDO_N, (float)telaH / VID_RUIDO_N);
-  glActiveTexture(GL_TEXTURE3);
-  glBindTexture(GL_TEXTURE_2D, vidRuido);
-  glActiveTexture(GL_TEXTURE0);
+  (glActiveTexture(GL_TEXTURE3));
+  (glBindTexture(GL_TEXTURE_2D, vidRuido));
+  (glActiveTexture(GL_TEXTURE0));
 }
 
 // Tint alpha of glass over live video: low enough to see the picture through it,
@@ -4326,14 +4329,14 @@ GLuint gfx_luz_canal(int canal, const float *chave, int n, void (*pintar)(void *
   if (canal < 0 || canal >= CAN_N || n > 24 || canFalhou || gfx_fundo_assado_desligado ||
       snapAtivo || miniAtiva) return 0;
   // Contexto perdido/refeito: o nome deixou de ser textura. Refaz os alvos.
-  if (canTex[canal][0] && !glIsTexture(canTex[canal][0])) {
+  if (canTex[canal][0] && !(glIsTexture(canTex[canal][0]))) {
     memset(canTex[canal], 0, sizeof canTex[canal]); memset(canFbo[canal], 0, sizeof canFbo[canal]);
     canPronto[canal] = 0;
   }
   if (!canTex[canal][0]) {
     if (!ambCriarAlvos(canTex[canal], canFbo[canal], CAN_ALVOS)) {
       printf("[cor] fundo de luz sem quadro pequeno (fbo incompleto): desenho direto\n");
-      fflush(stdout);
+      (fflush(stdout));
       canFalhou = 1;
       return 0;
     }
@@ -4385,9 +4388,9 @@ static int bmpGravar(const char *caminho, unsigned char *px, int w, int h) {
   cab[26] = 1; cab[28] = 32;
   cab[34] = n & 255; cab[35] = (n >> 8) & 255; cab[36] = (n >> 16) & 255; cab[37] = (n >> 24) & 255;
   snprintf(tmp, sizeof tmp, "%s.tmp", caminho);
-  f = fopen(tmp, "wb");
+  f = (fopen(tmp, "wb"));
   if (!f) return 0;
-  fwrite(cab, 1, 54, f); fwrite(px, 1, n, f); fclose(f);
+  (fwrite(cab, 1, 54, f)); (fwrite(px, 1, n, f)); (fclose(f));
   return rename(tmp, caminho) == 0;
 }
 int gfx_luz_canal_bmp(GLuint tex, const char *caminho) {
@@ -4398,12 +4401,12 @@ int gfx_luz_canal_bmp(GLuint tex, const char *caminho) {
     if (tex && canTex[canal][k] == tex) goto achou;
   return 0;
 achou:
-  px = malloc((size_t)AMB_W * AMB_H * 4);
+  px = (malloc((size_t)AMB_W * AMB_H * 4));
   if (!px) return 0;
   ant = fboLigado();
-  glBindFramebuffer(GL_FRAMEBUFFER, canFbo[canal][k]);
-  glReadPixels(0, 0, AMB_W, AMB_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindFramebuffer(GL_FRAMEBUFFER, canFbo[canal][k]));
+  (glReadPixels(0, 0, AMB_W, AMB_H, GL_RGBA, GL_UNSIGNED_BYTE, px));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   ok = bmpGravar(caminho, px, AMB_W, AMB_H);
   free(px);
   return ok;
@@ -4417,10 +4420,10 @@ int gfx_luz_canal_px(GLuint tex, float u, float v, unsigned char rgb[3]) {
   return 0;
 achou:
   ant = fboLigado();
-  glBindFramebuffer(GL_FRAMEBUFFER, canFbo[canal][k]);
+  (glBindFramebuffer(GL_FRAMEBUFFER, canFbo[canal][k]));
   // u da esquerda, v de cima (layout); o FBO tem a origem embaixo
-  glReadPixels((int)(u * AMB_W), (int)((1.0f - v) * AMB_H), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glReadPixels((int)(u * AMB_W), (int)((1.0f - v) * AMB_H), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   rgb[0] = px[0]; rgb[1] = px[1]; rgb[2] = px[2];
   return 1;
 }
@@ -4430,7 +4433,7 @@ int gfx_tela_px(float u, float v, unsigned char rgb[3]) {
   if (snapAtivo || miniAtiva || telaW <= 0 || telaH <= 0) return 0;
   if (x >= telaW) x = telaW - 1;
   if (y >= telaH) y = telaH - 1;
-  glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  (glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px));
   rgb[0] = px[0]; rgb[1] = px[1]; rgb[2] = px[2];
   return 1;
 }
@@ -4441,10 +4444,10 @@ int gfx_tela_bmp(const char *caminho) {
   unsigned char *px, *meio;
   if (snapAtivo || miniAtiva || w <= 1 || h <= 1) return 0;
   w2 = w / 2; h2 = h / 2;
-  px = malloc((size_t)w * h * 4);
-  meio = malloc((size_t)w2 * h2 * 4);
+  px = (malloc((size_t)w * h * 4));
+  meio = (malloc((size_t)w2 * h2 * 4));
   if (!px || !meio) { free(px); free(meio); return 0; }
-  glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  (glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px));
   for (y = 0; y < h2; y++) for (x = 0; x < w2; x++)
     memcpy(meio + ((size_t)y * w2 + x) * 4, px + ((size_t)(y * 2) * w + x * 2) * 4, 4);
   ok = bmpGravar(caminho, meio, w2, h2);
@@ -4625,6 +4628,7 @@ int gfx_foco_placa(GfxRect r, float raio, float foco, float a) {
   return 1;
 }
 void gfx_vidro_cartao(GfxRect r, float raio, float foco, float a) {
+  ((void)0);
   float f = foco < 0.0f ? 0.0f : (foco > 1.0f ? 1.0f : foco), cr, cg, cb;
   if (f <= 0.01f || a <= 0.001f) return;
   ajustes_acento(&cr, &cg, &cb);
@@ -4741,12 +4745,12 @@ void gfx_furo(GfxRect r) {
   y1 = (int)floorf((NV_TELA_H - r.y) * ey + 0.5f);
   if (x1 <= x0 || y1 <= y0) return;
   GFX_OUTRO_INI();
-  glEnable(GL_SCISSOR_TEST);
-  glScissor(x0, y0, x1 - x0, y1 - y0);
+  (glEnable(GL_SCISSOR_TEST));
+  (glScissor(x0, y0, x1 - x0, y1 - y0));
   glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-  glClear(GL_COLOR_BUFFER_BIT);
-  if (recorteAtivo) glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]);
-  else glDisable(GL_SCISSOR_TEST);
+  (glClear(GL_COLOR_BUFFER_BIT));
+  if (recorteAtivo) (glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]));
+  else (glDisable(GL_SCISSOR_TEST));
   GFX_OUTRO_FIM();
 }
 
@@ -4832,23 +4836,23 @@ void gfx_textura(GfxRect r, GLuint tex) {
 
 int gfx_snap_iniciar(int w, int h) {
   snapW = w; snapH = h;
-  glGenTextures(1, &snapTex);
-  glBindTexture(GL_TEXTURE_2D, snapTex);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glGenTextures(1, &snapTex));
+  (glBindTexture(GL_TEXTURE_2D, snapTex));
+  (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
   glGenFramebuffers(1, &snapFbo);
   GLint ant = fboLigado();
-  glBindFramebuffer(GL_FRAMEBUFFER, snapFbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, snapTex, 0);
-  GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindFramebuffer(GL_FRAMEBUFFER, snapFbo));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, snapTex, 0));
+  GLenum st = (glCheckFramebufferStatus(GL_FRAMEBUFFER));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   if (st != GL_FRAMEBUFFER_COMPLETE) {
     printf("snapshot indisponivel (fbo 0x%x) — seguindo sem ele\n", st);
-    glDeleteFramebuffers(1, &snapFbo); glDeleteTextures(1, &snapTex);
+    glDeleteFramebuffers(1, &snapFbo); (glDeleteTextures(1, &snapTex));
     snapFbo = snapTex = 0;
     return 0;
   }
@@ -4868,12 +4872,12 @@ void gfx_snap_comecar(void) {
   snapTelaW = telaW; snapTelaH = telaH;
   telaW = snapW; telaH = snapH;
   snapAtivo = 1;
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &snapFboAnt);
-  glGetIntegerv(GL_VIEWPORT, snapVpAnt);
-  glBindFramebuffer(GL_FRAMEBUFFER, snapFbo);
+  (glGetIntegerv(GL_FRAMEBUFFER_BINDING, &snapFboAnt));
+  (glGetIntegerv(GL_VIEWPORT, snapVpAnt));
+  (glBindFramebuffer(GL_FRAMEBUFFER, snapFbo));
   // uTela continua em coordenadas de tela cheia: o viewport menor faz a
   // reducao sozinho, e nenhum codigo de layout precisa saber que existe FBO.
-  glViewport(0, 0, snapW, snapH);
+  (glViewport(0, 0, snapW, snapH));
   GFX_OUTRO_FIM();
 }
 
@@ -4888,7 +4892,7 @@ int gfx_snap_vazio(int *maxCanal) {
   if (!snapFbo || !snapAtivo) return 0;
   for (k = 0; k < 3; k++) {
     int y = snapH * (k == 0 ? 3 : k == 1 ? 5 : 7) / 10;
-    glReadPixels(0, y, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, lin);
+    (glReadPixels(0, y, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, lin));
     for (i = 0; i < n * 4; i += 4) {
       if (lin[i] > mx) mx = lin[i];
       if (lin[i + 1] > mx) mx = lin[i + 1];
@@ -4904,8 +4908,8 @@ void gfx_snap_terminar(void) {
   GFX_OUTRO_INI();
   telaW = snapTelaW; telaH = snapTelaH;
   snapAtivo = 0;
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)snapFboAnt);
-  glViewport(snapVpAnt[0], snapVpAnt[1], snapVpAnt[2], snapVpAnt[3]);
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)snapFboAnt));
+  (glViewport(snapVpAnt[0], snapVpAnt[1], snapVpAnt[2], snapVpAnt[3]));
   GFX_OUTRO_FIM();
 }
 
@@ -4923,7 +4927,7 @@ void gfx_snap_encerrar(void) {
   snapGeracao++;
 #endif
   if (snapFbo) glDeleteFramebuffers(1, &snapFbo);
-  if (snapTex) glDeleteTextures(1, &snapTex);
+  if (snapTex) (glDeleteTextures(1, &snapTex));
   snapFbo = snapTex = 0;
 }
 
@@ -4950,16 +4954,16 @@ static GLuint smartphoneObter(void) {
   rgba = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ABGR8888, 0);
   SDL_FreeSurface(s);
   if (!rgba) return 0;
-  glGenTextures(1, &smartphoneTex);
+  (glGenTextures(1, &smartphoneTex));
   if (smartphoneTex) {
-    glBindTexture(GL_TEXTURE_2D, smartphoneTex);
+    (glBindTexture(GL_TEXTURE_2D, smartphoneTex));
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0,
-                 GL_RGBA, GL_UNSIGNED_BYTE, rgba->pixels);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, rgba->pixels));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+    (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
     gfx_tex_esquecer(0);
   }
   SDL_FreeSurface(rgba);
@@ -4969,7 +4973,7 @@ static GLuint smartphoneObter(void) {
 static void iconesEncerrar(void) {
   if (smartphoneTex) {
     gfx_tex_esquecer(smartphoneTex);
-    glDeleteTextures(1, &smartphoneTex);
+    (glDeleteTextures(1, &smartphoneTex));
   }
   smartphoneTex = 0;
   smartphoneTentou = 0;
@@ -5012,7 +5016,7 @@ void gfx_icone_cor(GfxRect r, const char *nome, float a) {
 
 void gfx_recorte(float x, float y, float w, float h) {
   GFX_OUTRO_INI();
-  if (w <= 0.0f || h <= 0.0f) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0);
+  if (w <= 0.0f || h <= 0.0f) { (glEnable(GL_SCISSOR_TEST)); (glScissor(0, 0, 0, 0));
                                 recorteAtivo = 1; memset(recorteBox, 0, sizeof recorteBox);
                                 GFX_OUTRO_FIM(); return; }
   // Duas conversoes acontecem aqui, e em nenhum outro lugar do app:
@@ -5032,30 +5036,30 @@ void gfx_recorte(float x, float y, float w, float h) {
     x -= miniX0;
     yy = (int)((float)miniPxH - (y + h - miniY0) * miniEsc);
   }
-  glEnable(GL_SCISSOR_TEST);
-  glScissor((int)(x * ex), yy, (int)(w * ex), (int)(h * ey));
+  (glEnable(GL_SCISSOR_TEST));
+  (glScissor((int)(x * ex), yy, (int)(w * ex), (int)(h * ey)));
   recorteAtivo = 1;
   recorteBox[0] = (int)(x * ex); recorteBox[1] = yy;
   recorteBox[2] = (int)(w * ex); recorteBox[3] = (int)(h * ey);
   GFX_OUTRO_FIM();
 }
-void gfx_sem_recorte(void) { glDisable(GL_SCISSOR_TEST); recorteAtivo = 0; }
+void gfx_sem_recorte(void) { (glDisable(GL_SCISSOR_TEST)); recorteAtivo = 0; }
 
 static int criaAlvo(int i, int w, int h) {
-  glGenTextures(1, &borTex[i]);
-  glBindTexture(GL_TEXTURE_2D, borTex[i]);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glGenTextures(1, &borTex[i]));
+  (glBindTexture(GL_TEXTURE_2D, borTex[i]));
+  (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
   glGenFramebuffers(1, &borFbo[i]);
   GLint ant = fboLigado();
-  glBindFramebuffer(GL_FRAMEBUFFER, borFbo[i]);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, borTex[i], 0);
-  GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindFramebuffer(GL_FRAMEBUFFER, borFbo[i]));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, borTex[i], 0));
+  GLenum st = (glCheckFramebufferStatus(GL_FRAMEBUFFER));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   return st == GL_FRAMEBUFFER_COMPLETE;
 }
 
@@ -5083,11 +5087,11 @@ void gfx_borrao_gerar(int via, unsigned int tex, float texAspecto) {
   ESC_REAL_INI();
   GFX_OUTRO_INI();
   GLint fboAnt = fboLigado(), vpAnt[4];
-  glGetIntegerv(GL_VIEWPORT, vpAnt);
+  (glGetIntegerv(GL_VIEWPORT, vpAnt));
   gfxBlend(0);
-  glViewport(0, 0, borW, borH);
+  (glViewport(0, 0, borW, borH));
 
-  glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a0]);
+  (glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a0]));
   // As tres passadas cobrem o alvo inteiro, opacas: o que havia nele nao
   // interessa, e dizer isso a GPU de ladrilhos poupa a leitura dele.
   gpun_descartar_cor(0);
@@ -5098,17 +5102,17 @@ void gfx_borrao_gerar(int via, unsigned int tex, float texAspecto) {
   // O passo e maior que um texel: com passo de um texel o desfoque mal cobre
   // 4px do alvo, que esticado 4x ainda deixa a estrutura da imagem visivel.
   float px = NV_BLUR_PASSO / (float)borW, py = NV_BLUR_PASSO / (float)borH;
-  glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a1]);
+  (glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a1]));
   gpun_descartar_cor(0);
   gfx_rect(cheio, borTex[a0], GFX_BLUR, 0, px, 0.0f, 0.0f, 0, 0, 0, 1.0f);
-  glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a0]);
+  (glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a0]));
   gpun_descartar_cor(0);
   gfx_rect(cheio, borTex[a1], GFX_BLUR, 0, 0.0f, py, 0.0f, 0, 0, 0, 1.0f);
 
   gfxBlend(1);
   // Volta ao alvo de ANTES (a janela, ou o alvo interno do nivel 2), e nao ao 0.
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt);
-  glViewport(vpAnt[0], vpAnt[1], vpAnt[2], vpAnt[3]);
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt));
+  (glViewport(vpAnt[0], vpAnt[1], vpAnt[2], vpAnt[3]));
   GFX_OUTRO_FIM();
   ESC_REAL_FIM();
 }
@@ -5123,7 +5127,7 @@ void gfx_borrao_desenhar(int via, GfxRect r, float alpha) {
 void gfx_borrao_encerrar(void) {
   for (int i = 0; i < 4; i++) {
     if (borFbo[i]) { glDeleteFramebuffers(1, &borFbo[i]); borFbo[i] = 0; }
-    if (borTex[i]) { glDeleteTextures(1, &borTex[i]); borTex[i] = 0; }
+    if (borTex[i]) { (glDeleteTextures(1, &borTex[i])); borTex[i] = 0; }
   }
 }
 
@@ -5183,15 +5187,15 @@ static void desfEsquecerFonte(GLuint tex) {
 
 static GLuint desfNovaTex(int w, int h) {
   GLuint t = 0;
-  glGenTextures(1, &t);
-  glBindTexture(GL_TEXTURE_2D, t);
+  (glGenTextures(1, &t));
+  (glBindTexture(GL_TEXTURE_2D, t));
   // RGBA e nao RGB: e o unico formato que o WebGL 1 GARANTE renderizavel.
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
-               GL_UNSIGNED_BYTE, NULL);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
+               GL_UNSIGNED_BYTE, NULL));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
   return t;
 }
@@ -5204,13 +5208,13 @@ static int desfPreparar(void) {
   desfTmp = desfNovaTex(NV_DESF_W, NV_DESF_H);
   desfTmp2 = desfNovaTex(NV_DESF_W, NV_DESF_H);
   glGenFramebuffers(1, &desfFbo);
-  glBindFramebuffer(GL_FRAMEBUFFER, desfFbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, desfTmp, 0);
-  st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+  (glBindFramebuffer(GL_FRAMEBUFFER, desfFbo));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, desfTmp, 0));
+  st = (glCheckFramebufferStatus(GL_FRAMEBUFFER));
   if (st != GL_FRAMEBUFFER_COMPLETE) {
     printf("[desfoque] alvo da miniatura incompleto (0x%x): cards sem desfoque\n",
            (unsigned)st);
-    fflush(stdout);
+    (fflush(stdout));
     desfFalhou = 1;
     desfEncerrar();
     return 0;
@@ -5221,9 +5225,9 @@ static int desfPreparar(void) {
 // Uma passada de desfoque/reducao de src para dst (w x h). ux/uy: passo em uv.
 static void desfPasso(GLuint src, GLuint dst, int w, int h, float ux, float uy) {
   GfxRect cheio = { 0, 0, NV_TELA_W, NV_TELA_H };
-  glBindFramebuffer(GL_FRAMEBUFFER, desfFbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
-  glViewport(0, 0, w, h);
+  (glBindFramebuffer(GL_FRAMEBUFFER, desfFbo));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0));
+  (glViewport(0, 0, w, h));
   gpun_descartar_cor(0);
   gfx_rect(cheio, src, GFX_BLUR, 0, ux, uy, 0.0f, 0, 0, 0, 1.0f);
 }
@@ -5256,7 +5260,7 @@ void gfx_desfocados_preparar(void) {
   if (!desfFilaN) return;
   desfNoInicio = 1;
   for (i = 0; i < desfFilaN && desfGeradosQuadro < NV_DESF_POR_QUADRO; i++) {
-    if (glIsTexture(desfFila[i].src)) desfObter(desfFila[i].src, desfFila[i].chave);
+    if ((glIsTexture(desfFila[i].src))) desfObter(desfFila[i].src, desfFila[i].chave);
     desfFila[i].src = 0;
   }
   desfNoInicio = 0;
@@ -5297,14 +5301,14 @@ static GLuint desfObter(GLuint src, unsigned long h) {
     // desenhado dentro do snapshot da home ou sob gfx_recorte, e voltar
     // cegamente para o framebuffer 0 com o viewport da tela estragaria os dois.
     // Custa um glGet por miniatura NOVA, nao por quadro.
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fboAnt);
-    glGetIntegerv(GL_VIEWPORT, vp);
-    if (!desfPreparar()) { glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt); return 0; }
+    (glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fboAnt));
+    (glGetIntegerv(GL_VIEWPORT, vp));
+    if (!desfPreparar()) { (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt)); return 0; }
     if (!desf[vago].tex) desf[vago].tex = desfNovaTex(NV_DESF_W, NV_DESF_H);
     dst = desf[vago].tex;
     ESC_REAL_INI();
     GFX_OUTRO_INI();
-    glDisable(GL_SCISSOR_TEST);
+    (glDisable(GL_SCISSOR_TEST));
     gfxBlend(0);
     gfx_tex_aspect_atual = 0.0f;   // a arte INTEIRA, esticada; o card recorta depois
     // Escrever num FBO inverte o eixo y (ver GFX_SNAP): cada passada inverte, e
@@ -5316,10 +5320,10 @@ static GLuint desfObter(GLuint src, unsigned long h) {
     desfPasso(desfTmp, desfTmp2, NV_DESF_W, NV_DESF_H, NV_DESF_PASSO / (float)NV_DESF_W, 0.0f);
     desfPasso(desfTmp2, dst, NV_DESF_W, NV_DESF_H, 0.0f, NV_DESF_PASSO / (float)NV_DESF_H);
     gfx_tex_aspect_atual = aspAnt;
-    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt);
-    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt));
+    (glViewport(vp[0], vp[1], vp[2], vp[3]));
     gfxBlend(mistura);
-    if (tesoura) glEnable(GL_SCISSOR_TEST);
+    if (tesoura) (glEnable(GL_SCISSOR_TEST));
     GFX_OUTRO_FIM();
     ESC_REAL_FIM();
   }
@@ -5343,24 +5347,24 @@ int gfx_desfocado_px(GLuint tex, float u, float v, unsigned char rgb[3]) {
   if (x < 0) x = 0; if (x >= NV_DESF_W) x = NV_DESF_W - 1;
   if (y < 0) y = 0; if (y >= NV_DESF_H) y = NV_DESF_H - 1;
   ant = fboLigado();
-  glBindFramebuffer(GL_FRAMEBUFFER, desfFbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
-  glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, desfTmp, 0);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindFramebuffer(GL_FRAMEBUFFER, desfFbo));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0));
+  (glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, desfTmp, 0));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   rgb[0] = px[0]; rgb[1] = px[1]; rgb[2] = px[2];
   return 1;
 }
 
 static void desfEncerrar(void) {
   for (int i = 0; i < NV_DESF_N; i++) {
-    if (desf[i].tex) { gfx_tex_esquecer(desf[i].tex); glDeleteTextures(1, &desf[i].tex); }
+    if (desf[i].tex) { gfx_tex_esquecer(desf[i].tex); (glDeleteTextures(1, &desf[i].tex)); }
     desf[i].tex = desf[i].src = 0; desf[i].chave = desf[i].uso = 0;
   }
   if (desfFbo) { glDeleteFramebuffers(1, &desfFbo); desfFbo = 0; }
-  if (desfTmp) { gfx_tex_esquecer(desfTmp); glDeleteTextures(1, &desfTmp); desfTmp = 0; }
-  if (desfTmp2) { gfx_tex_esquecer(desfTmp2); glDeleteTextures(1, &desfTmp2); desfTmp2 = 0; }
-  if (desfMid) { gfx_tex_esquecer(desfMid); glDeleteTextures(1, &desfMid); desfMid = 0; }
+  if (desfTmp) { gfx_tex_esquecer(desfTmp); (glDeleteTextures(1, &desfTmp)); desfTmp = 0; }
+  if (desfTmp2) { gfx_tex_esquecer(desfTmp2); (glDeleteTextures(1, &desfTmp2)); desfTmp2 = 0; }
+  if (desfMid) { gfx_tex_esquecer(desfMid); (glDeleteTextures(1, &desfMid)); desfMid = 0; }
 }
 
 // --- MINIATURA ---------------------------------------------------------------------
@@ -5375,39 +5379,44 @@ int gfx_mini_alvo(GfxMini *m, int w, int h) {
   GLenum st;
   if (m->fbo && m->w == w && m->h == h) return 1;
   gfx_mini_liberar(m);
-  glGenTextures(1, &m->tex);
-  glBindTexture(GL_TEXTURE_2D, m->tex);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glGenTextures(1, &m->tex));
+  (glBindTexture(GL_TEXTURE_2D, m->tex));
+  (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);
   glGenFramebuffers(1, &m->fbo);
   ant = fboLigado();
-  glBindFramebuffer(GL_FRAMEBUFFER, m->fbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m->tex, 0);
-  st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindFramebuffer(GL_FRAMEBUFFER, m->fbo));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m->tex, 0));
+  st = (glCheckFramebufferStatus(GL_FRAMEBUFFER));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   m->w = w; m->h = h;
   if (st != GL_FRAMEBUFFER_COMPLETE) { gfx_mini_liberar(m); return 0; }
   return 1;
 }
 int gfx_mini_ativo(void) { return miniAtiva; }
-void gfx_mini_comecar(GfxMini *m, float x0, float y0, float esc) {
+int gfx_composicao_estavel(void) {
+  return !miniAtiva && !snapAtivo && !giroOn && !gfxTr.on && escAtiva == 1.0f &&
+         gfx_opacidade_grupo == 1.0f && gfx_osd_mult == 1.0f && gfx_hdr_ui == 1.0f &&
+         gfx_hdr_output == 0 && !efeitosLeves && !efeitosMinimos && !gfx_modos_desligados;
+}
+static void miniComecar(GfxMini *m, float x0, float y0, float esc, int limpar) {
   if (!m->fbo || miniAtiva || esc <= 0.0f) return;
   // O fundo pendente (luz, Frost adiado, fundo da Dinamica) e da TELA: sai
   // nela antes de o desenho ir para o alvo da miniatura.
   gfx_ambiente_descarregar();
   GFX_OUTRO_INI();
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &miniFboAnt);
-  glGetIntegerv(GL_VIEWPORT, miniVpAnt);
+  (glGetIntegerv(GL_FRAMEBUFFER_BINDING, &miniFboAnt));
+  (glGetIntegerv(GL_VIEWPORT, miniVpAnt));
   miniRecAnt = recorteAtivo;
-  glBindFramebuffer(GL_FRAMEBUFFER, m->fbo);
-  glDisable(GL_SCISSOR_TEST);
+  (glBindFramebuffer(GL_FRAMEBUFFER, m->fbo));
+  (glDisable(GL_SCISSOR_TEST));
   recorteAtivo = 0;
   glClearColor(0, 0, 0, 0);
-  glClear(GL_COLOR_BUFFER_BIT);
+  if (limpar) (glClear(GL_COLOR_BUFFER_BIT));
   // A miniatura e uma tela REAL de 1920x1080 reduzida: dentro dela nao ha
   // camada ampliada (escala.h), venha de onde vier quem a desenha.
   miniEscAnt = escAtiva; escAtiva = 1.0f;
@@ -5416,9 +5425,11 @@ void gfx_mini_comecar(GfxMini *m, float x0, float y0, float esc) {
   miniX0 = x0; miniY0 = y0; miniEsc = esc;
   uTelaW = x0 + (float)m->w / esc;
   uTelaH = y0 + (float)m->h / esc;
-  glViewport((GLint)(-x0 * esc), 0, (GLsizei)(uTelaW * esc + 0.5f), (GLsizei)(uTelaH * esc + 0.5f));
+  (glViewport((GLint)(-x0 * esc), 0, (GLsizei)(uTelaW * esc + 0.5f), (GLsizei)(uTelaH * esc + 0.5f)));
   GFX_OUTRO_FIM();
 }
+void gfx_mini_comecar(GfxMini *m, float x0, float y0, float esc) { miniComecar(m,x0,y0,esc,1); }
+void gfx_mini_comecar_opaco(GfxMini *m, float x0, float y0, float esc) { miniComecar(m,x0,y0,esc,0); }
 void gfx_mini_terminar(void) {
   if (!miniAtiva) return;
   GFX_OUTRO_INI();
@@ -5426,10 +5437,10 @@ void gfx_mini_terminar(void) {
   escAtiva = miniEscAnt;
   gfxTr = miniTrAnt;
   uTelaW = NV_TELA_W; uTelaH = NV_TELA_H;
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)miniFboAnt);
-  glViewport(miniVpAnt[0], miniVpAnt[1], miniVpAnt[2], miniVpAnt[3]);
-  glDisable(GL_SCISSOR_TEST);
-  if (miniRecAnt) { glEnable(GL_SCISSOR_TEST); glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]); }
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)miniFboAnt));
+  (glViewport(miniVpAnt[0], miniVpAnt[1], miniVpAnt[2], miniVpAnt[3]));
+  (glDisable(GL_SCISSOR_TEST));
+  if (miniRecAnt) { (glEnable(GL_SCISSOR_TEST)); (glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3])); }
   recorteAtivo = miniRecAnt;
   GFX_OUTRO_FIM();
 }
@@ -5438,7 +5449,7 @@ void gfx_tex_aquecer(GLuint tex) {
   if (!gfx_mini_alvo(&warmAlvo, 1, 1)) return;
   GLfloat clear[4];
   float grupo = gfx_opacidade_grupo, aspecto = gfx_tex_aspect_atual;
-  glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+  (glGetFloatv(GL_COLOR_CLEAR_VALUE, clear));
   gfx_mini_comecar(&warmAlvo, 0, 0, 1.0f / NV_TELA_W);
   gfx_opacidade_grupo = 1.0f; gfx_tex_aspect_atual = 0.0f;
   gfx_rect((GfxRect){0, 0, NV_TELA_W, NV_TELA_W}, tex, GFX_SNAP,
@@ -5464,6 +5475,6 @@ void gfx_mini_esvanecer(GfxRect r, float alfa) {
 }
 void gfx_mini_liberar(GfxMini *m) {
   if (m->fbo) glDeleteFramebuffers(1, &m->fbo);
-  if (m->tex) { glDeleteTextures(1, &m->tex); gfx_tex_esquecer(m->tex); }
+  if (m->tex) { (glDeleteTextures(1, &m->tex)); gfx_tex_esquecer(m->tex); }
   m->fbo = m->tex = 0; m->w = m->h = 0;
 }

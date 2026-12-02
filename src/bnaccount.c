@@ -115,7 +115,15 @@ int bna_view(BnAccount *a,const char *const *keys,size_t n,BnValue *values,unsig
 }
 int bna_cached(BnAccount *a){return a&&current(a)&&a->cached;}
 /* A complete account document was received at least once by this object. */
-int bna_pulled(BnAccount *a){if(!a)return 0;pthread_mutex_lock(&a->mutex);int v=current(a)&&a->pulled;pthread_mutex_unlock(&a->mutex);return v;}
+int bna_pulled(BnAccount *a){if(!a)return 0;
+#ifdef NV_TPK
+ /* UI polling must not wait for the account worker's flash checkpoint.
+  * Busy means retry on a later poll, never seed from an incomplete pull. */
+ if(pthread_mutex_trylock(&a->mutex))return 0;
+#else
+ pthread_mutex_lock(&a->mutex);
+#endif
+ int v=current(a)&&a->pulled;pthread_mutex_unlock(&a->mutex);return v;}
 /* A stack guard captures the actual session; its engine/document can target an
  * inactive profile only in these disk-only APIs. No RPC helper is called. */
 static BnAccount *staged(int profile,const BnDef *defs,size_t n){

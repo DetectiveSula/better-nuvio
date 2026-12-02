@@ -1,3 +1,5 @@
+#include "rc_log.h"
+// NV_TPK40: diagnostics compile to no-ops; force legacy TU isolation.
 // Bootstrap: janela, contexto GL, loop e telemetria. Toda a UI vive nos modulos.
 #include "app_id.h"
 #include "arranque.h"
@@ -126,35 +128,7 @@
 // idioma novo: i18n le ajustes_idioma().
 static PerfTv perfTv;
 static char perfScreen[64];
-static void perfTvFrame(Uint32 now, double ms) {
-  static Uint32 checked;
-  static int ready;
-  char line[320];
-  if (!perftv_enabled && now - checked < 1000u) return;
-  if (perftv_enabled && ready && perfScreen[0] &&
-      perftv_frame(&perfTv, perfScreen, ms, perftv_uploads, txt_rasterizadas,
-                   perftv_blur, perftv_glass, line, sizeof line)) {
-    puts(line); fflush(stdout);
-  }
-  if (now - checked >= 1000u) {
-    char path[1024];
-    int enabled = dados_caminho(path, sizeof path, "perf-tv") && access(path, F_OK) == 0;
-#ifdef NV_LOG_IP
-    enabled = 1; // debug builds that send their log to the Mac always measure
-#endif
-#ifdef NV_ANDROID
-    char value[PROP_VALUE_MAX];
-    enabled |= __system_property_get("debug.nuvio.perf", value) > 0 && !strcmp(value, "1");
-#endif
-    if (!enabled && perftv_enabled && perftv_flush(&perfTv, line, sizeof line)) {
-      puts(line); fflush(stdout);
-    }
-    perftv_enabled = enabled;
-    checked = now;
-  }
-  perftv_uploads = perftv_blur = perftv_glass = 0;
-  ready = perftv_enabled;
-}
+static void perfTvFrame(Uint32 now, double ms) { (void)now; (void)ms; /* No forced frame profiler in RC. */ }
 static const char *perfTvScreen(void) {
   const char *screen = app_tela_nome();
   if (ctx_aberto()) return "context-menu";
@@ -984,47 +958,18 @@ static void logAssincrono(void) {
 
 
 #ifdef NV_TPK
-// REMOTE LATENCY (.tpk). A key from the .NET host is pushed into the SDL queue
-// at once, but the app only reads it at the start of its next frame turn
-// (tpk.c), so key -> screen follows the frame time. Every 5 s with keys:
-//   wait     key pushed -> read by the frame loop
-//   to-swap  key pushed -> the frame that handled it was handed to swap
-// Both are what a remote press feels like, minus the panel's own scan-out.
-#define ENT_N 256
-static Uint32 entEspera[ENT_N], entTroca[ENT_N];
-static int entNE, entNT;
-static Uint32 entPendente, entJanela;
-static int entCmp(const void *a, const void *b) {
-  Uint32 x = *(const Uint32 *)a, y = *(const Uint32 *)b; return x < y ? -1 : x > y;
-}
-static Uint32 entPct(Uint32 *v, int n, int p) {
-  if (!n) return 0; qsort(v, (size_t)n, sizeof *v, entCmp); return v[(n - 1) * p / 100];
-}
+// Preserve remote event delivery; report only exceptional queued input.
 static void entradaTecla(Uint32 quando) {
-  Uint32 agora = SDL_GetTicks();
-  if (!quando || quando > agora) quando = agora;
-  if (entNE < ENT_N) entEspera[entNE++] = agora - quando;
-  if (!entPendente) entPendente = quando;
-}
-static void entradaTroca(void) {
-  Uint32 agora = SDL_GetTicks();
-  if (entPendente) {
-    if (entNT < ENT_N) entTroca[entNT++] = agora - entPendente;
-    entPendente = 0;
+  static Uint32 lastWarning;
+  Uint32 now=SDL_GetTicks();
+  if(quando && quando<=now && now-quando>=250u &&
+     (!lastWarning || (Uint32)(now-lastWarning)>=30000u)) {
+    lastWarning=now;
+    fprintf(stderr,"[input-warning] queue_ms=%u\n",now-quando);
   }
-  if (!entJanela) entJanela = agora;
-  if (agora - entJanela < 5000u) return;
-  if (entNE) {
-    Uint32 em = 0, tm = 0;
-    for (int k = 0; k < entNE; k++) if (entEspera[k] > em) em = entEspera[k];
-    for (int k = 0; k < entNT; k++) if (entTroca[k] > tm) tm = entTroca[k];
-    printf("[input] keys=%d wait p50=%u p95=%u max=%u ms to-swap p50=%u p95=%u max=%u ms\n",
-           entNE, entPct(entEspera, entNE, 50), entPct(entEspera, entNE, 95), em,
-           entPct(entTroca, entNT, 50), entPct(entTroca, entNT, 95), tm);
-    fflush(stdout);
-  }
-  entNE = entNT = 0; entJanela = agora;
 }
+static void entradaTroca(void) {}
+
 #endif
 
 int main(int argc, char **argv) {
@@ -2193,6 +2138,12 @@ int main(int argc, char **argv) {
     double dtms = quadroc_quadro(&quadroRel, cQuadro, perFreq, agora);
     if (dtms < 0.0) dtms = 0.0;
     perfTvFrame(agora, dtms);
+    { static Uint32 lastWarning;
+      if(dtms>=250.0 && (!lastWarning || (Uint32)(agora-lastWarning)>=30000u)) {
+        lastWarning=agora;
+        fprintf(stderr,"[render-warning] frame_ms=%.1f draw_ms=%.1f update_ms=%.1f handoff_ms=%.1f\n",dtms,fDes,fUpd,fSwap);
+      }
+    }
     // FPS REGRESSION SCENES (fpscena.h), opt-in: a `fps-cena` file in the data
     // dir runs the scripted scenes once the home has settled and logs
     // [fps-cena]/[fps-gate]. tex_upl_n still holds the previous frame's uploads.
@@ -2263,16 +2214,12 @@ int main(int argc, char **argv) {
 #endif
 #endif
     if (rastroQuadros && dtms > NV_RASTRO_MS)
-      printf("[qd] %.1fms ev=%.1f bomb=%.1f(%d tex %.1fMB) upd=%.1f clr=%.1f des=%.1f aux=%.1f swap=%.1f"
+      NV_RC_QUIET("[qd] %.1fms ev=%.1f bomb=%.1f(%d tex %.1fMB) upd=%.1f clr=%.1f des=%.1f aux=%.1f swap=%.1f"
              " [prep=%.1f glclear=%.1f] txt=%.1fms/%d rects=%d fill=%.2f assados=%d gpu~=%.1f %s"
              " | out=%.1fms/%d vidro=%d/%d desf=%d tela=%s trans=%s\n", dtms, fEv, fBomb, fUplN, fUplB / 1048576.0,
              fUpd, fClr, fDes, fAux, fSwap, fPrep, fGlClr, txtMsQuadro, txtNQuadro, fNRect, fFill, gfx_n_assados, gputempo_ultimo(), home_rastro_foco(),
              fOutMs, fNOut, gfx_vidro_capturas, gfx_vidro_passadas, gfx_desfocados_quadro(), fTela, fTrans);
-    if (rastroQuadros && dtms > NV_RASTRO_MS) {
-      int k; printf("[qd-fill]");
-      for (k = 0; k < GFX_NMODOS; k++) if (gfx_fill_modo[k] > 0.02) printf(" %d=%.2f", k, gfx_fill_modo[k]);
-      printf("\n");
-    }
+
 #if defined(NV_TPK) || defined(NV_ANDROID) || defined(NV_WEBOS)
     // NIVEL DE GPU ADAPTATIVO (gpunivel.h): o quadro que acabou, repartido em
     // ESPERA (clr + swap: o driver devolvendo buffer, a GPU atrasada) e CPU.
@@ -2387,7 +2334,7 @@ int main(int argc, char **argv) {
     gfx_novo_quadro();
     // Amostra: os desenhos grandes de UM quadro a cada 30 (meio segundo).
     gfx_rastro_grandes = rastroQuadros && (quadros % 30) == 0;
-    if (gfx_rastro_grandes) printf("[qd-rect] --- quadro\n");
+    if (gfx_rastro_grandes) NV_RC_QUIET("[qd-rect] --- quadro\n");
     tex_novo_quadro();
     gfx_sem_recorte();
     fPrep = NV_DT(t0);
@@ -2471,10 +2418,12 @@ int main(int argc, char **argv) {
       playerUiPrevious = playerUi;
     }
     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro SwapWindow");
-    SDL_GL_SwapWindow(win);
 #ifdef NV_TPK
+    // Samsung's swap yields until the NEXT framework turn. Measure delivery
+    // before that wait, rather than charging it to the key's rendered frame.
     entradaTroca();
 #endif
+    SDL_GL_SwapWindow(win);
 #ifndef __EMSCRIPTEN__
     { unsigned wait = player_frame_wait(playerUi, SDL_GetTicks() - frameStarted);
       if (wait) SDL_Delay(wait); }
@@ -2562,9 +2511,9 @@ int main(int argc, char **argv) {
           setlocale(LC_NUMERIC, "C");
         } }
       { double sMed, sPior; int sN = swapint_colher(&swapInt, &sMed, &sPior);
-        if (sN > 0) printf("[swap] periodo=%.2fms med=%.2fms pior=%.1fms n=%d limite-jank=%.1fms\n",
+        if (sN > 0) NV_RC_QUIET("[swap] periodo=%.2fms med=%.2fms pior=%.1fms n=%d limite-jank=%.1fms\n",
                            swapint_periodo(&swapInt), sMed, sPior, sN, swapint_limite_jank(&swapInt)); }
-      printf("FPS=%.1f pior=%.1fms janks=%d | pior-quadro: texto %.1fms em %d linhas"
+      NV_RC_QUIET("FPS=%.1f pior=%.1fms janks=%d | pior-quadro: texto %.1fms em %d linhas"
              " | gpu-cache=%d %.1fMB tela=%d/%.1fMB fila-tex=%d tex-despejos=%d(q=%d) disco-direto=%d neg-arte=%d"
              " | despejos=%d | cache-arte=%ld/%ldB hit=%ld miss=%ld grav=%ld err=%ld essenciais=%ld/%ld"
              " | fs-backend=%s idbfs=%s sync=%s ok=%d err=%d pend=%d custo=%d/%.1fms recovery=%d"
@@ -2652,7 +2601,7 @@ int main(int argc, char **argv) {
       // one when both show as "33" to the CPU.
       { double gMed = 0, gPior, gUlt, gP90 = gputempo_p90(); int gN = gputempo_colher(&gMed, &gPior, &gUlt);
         int janelaTv = resolucaoTvJanela(agora, ultRelato, dw, dh, pedeW, pedeH);
-        if (gN > 0) printf("[gpu-tempo] med=%.1fms pior=%.1fms ult=%.1fms n=%d\n", gMed, gPior, gUlt, gN);
+        if (gN > 0) NV_RC_QUIET("[gpu-tempo] med=%.1fms pior=%.1fms ult=%.1fms n=%d\n", gMed, gPior, gUlt, gN);
         // AUTOMATIC 4K (resolucao.h): probe, then watch. Same validity rule as below.
         if (autoPediu && janelaTv) {
           static ResAuto ra; static int iniciou, avisouSem;
@@ -2699,7 +2648,7 @@ int main(int argc, char **argv) {
           }
         } }
       if (pior > 33.0) {
-        printf("[quadro] pior=%.1fms | ev=%.1f bomb=%.1f(%d tex, %.1fMB)"
+        NV_RC_QUIET("[quadro] pior=%.1fms | ev=%.1f bomb=%.1f(%d tex, %.1fMB)"
                " upd=%.1f clr=%.1f des=%.1f aux=%.1f swap=%.1f tela=%s trans=%s\n",
                pior, pEv, pBomb, pUplN, pUplB / 1048576.0,
                pUpd, pClr, pDes, pAux, pSwap, pTela, pTrans);
@@ -2708,7 +2657,7 @@ int main(int argc, char **argv) {
         // prep = luz ambiente + vidro fosco, gl = o glClear (primeira chamada
         // GL depois do swap: e onde o driver espera o buffer da janela).
         if (pClr > 100.0)
-          printf("[quadro-clr] clr=%.1f prep=%.1f gl=%.1f resto=%.1f\n",
+          NV_RC_QUIET("[quadro-clr] clr=%.1f prep=%.1f gl=%.1f resto=%.1f\n",
                  pClr, pPrep, pGlClr, pClr - pPrep - pGlClr);
         // O `des` DO PIOR QUADRO REPARTIDO, NO LOG. Ate aqui so ia para
         // /tmp/nuvio-fps.txt, que no Android nao existe: a TCL do dono
@@ -2717,7 +2666,7 @@ int main(int argc, char **argv) {
         // ou preenchimento. Mesma condicao do [quadro]: so com jank.
         // (os relogios de gfx_rect e da busca de textura so existem com
         // -DNV_PERF_FINO; as contagens e o `out` existem sempre)
-        printf("[quadro-des] rects=%d(p%d,b%d) out=%.1fms/%d fill=%.2fx cheias=%d texto=%.1fms/%d tela=%s trans=%s\n",
+        NV_RC_QUIET("[quadro-des] rects=%d(p%d,b%d) out=%.1fms/%d fill=%.2fx cheias=%d texto=%.1fms/%d tela=%s trans=%s\n",
                pNRect, pNProg, pNBind, pOutMs, pNOut, pFill, pNCheio, piorTxtMs, piorTxtN, pTela, pTrans);
       }
       // Instrumento de campo (gfx.h, gfx_modos_desligados): a lista em
@@ -2725,7 +2674,7 @@ int main(int argc, char **argv) {
       // ultimo quadro por modo, para saber quem pesa sem recompilar.
       { FILE *fq = fopen("/tmp/nuvio-quadros", "r"); rastroQuadros = fq != NULL; if (fq) fclose(fq); }
 #ifdef NV_SEM_ATUALIZACAO
-      rastroQuadros = 1;   // debug .tpk: the per-frame trace is the point of the build
+      rastroQuadros = 0;   // RC keeps only bounded slow-frame/error reporting.
 #endif
       { FILE *fo = fopen("/tmp/nuvio-gfx-off", "r");
         unsigned long long m = 0; int n;
@@ -2740,7 +2689,7 @@ int main(int argc, char **argv) {
                          if (v >= 0 && v < GFX_NMODOS) m |= 1ull << v; q = fim; }
           } }
 #endif
-        if (m != gfx_modos_desligados) { printf("[gpu-modos] desligados=%llx\n", m); gfx_modos_desligados = m; }
+        if (m != gfx_modos_desligados) { NV_RC_QUIET("[gpu-modos] desligados=%llx\n", m); gfx_modos_desligados = m; }
         // Field instruments on Android, where there is no /tmp (all read once per
         // 3 s report, all no-ops when the property is unset or "0"):
         //   debug.nuvio.quadros 1  -> per-frame trace, same as /tmp/nuvio-quadros
@@ -2781,25 +2730,19 @@ int main(int argc, char **argv) {
           int lay = ajustes_home_layout(), cor = ajustes_cor_viva(), vid = ajustes_vidro();
           if (lay != sLay || cor != sCor || vid != sVid) {
             sLay = lay; sCor = cor; sVid = vid;
-            printf("[gpu-modos] sessao: layout=%d cor-viva=%d vidro=%d\n", lay, cor, vid);
+            NV_RC_QUIET("[gpu-modos] sessao: layout=%d cor-viva=%d vidro=%d\n", lay, cor, vid);
           } }
         if (lenta) { ultModos = agora;
-          printf("[gpu-modos] lento: fps=%.1f layout=%d cor-viva=%d vidro=%d tela=%s\n",
+          NV_RC_QUIET("[gpu-modos] lento: fps=%.1f layout=%d cor-viva=%d vidro=%d tela=%s\n",
                  fpsAgora, ajustes_home_layout(), ajustes_cor_viva(), ajustes_vidro(),
                  app_tela_nome()); }
-        if (fo || lenta || forcaFill || getenv("NUVIO_FILL_MODOS")) {
-          int k; printf("[gpu-modos] fill: forca=%.2f |", nv_ambiente_forca);
-          for (k = 0; k < GFX_NMODOS; k++) if (gfx_fill_modo_ult[k] > 0.02) printf(" %d=%.2f", k, gfx_fill_modo_ult[k]);
-          // gpu = o que a GPU pinta de fato (gfx.h, gfx_fill_gpu); mist = a parte com mistura
-          printf(" | gpu=%.2f mist=%.2f med=%.2f pico=%.2f\n", gfx_fill_gpu_ult, gfx_fill_gpu_mist_ult,
-                 gpuFillN ? gpuFillSoma / gpuFillN : 0.0, gpuFillPico);
-        }
+
         gpuFillSoma = 0.0; gpuFillPico = 0.0; gpuFillN = 0; }
 #ifdef NV_TPK
       // Quanto de tela o pior quadro pintou (gfx_fill, em telas 1920x1080) e
       // em que nivel de GPU (gpunivel.h): e o que separa "a GPU nao da conta
       // deste quadro" de "este quadro pinta mais que o normal".
-      printf("[gpu] nivel=%d fill-pior=%.2fx cheias=%d rects=%d\n",
+      NV_RC_QUIET("[gpu] nivel=%d fill-pior=%.2fx cheias=%d rects=%d\n",
              gpun_nivel(), pFill, pNCheio, pNRect);
 #endif
       fflush(stdout);

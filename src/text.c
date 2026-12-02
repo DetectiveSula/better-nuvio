@@ -1,3 +1,4 @@
+// NV_TPK40: isolated diagnostic probes only.
 #ifdef NV_ANDROID
 #include <unistd.h>   // access (fontes de /system/fonts)
 #endif
@@ -17,6 +18,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 
 // Quantas linhas de texto ficam guardadas ao mesmo tempo.
 //
@@ -149,12 +151,16 @@ const char *const TXT_FAMILIAS_PT[TXT_FAMILIA_N] = {
 };
 
 static Entrada cache[MAX_LINHAS];
+static unsigned long bordaRevisao;
+static void bordaCacheLimpar(void);
 
 static void limparCacheTexto(void) {
+  bordaCacheLimpar();
   for (int i = 0; i < MAX_LINHAS; i++) {
     if (cache[i].ocupado && cache[i].linha.tex) {
+      bordaRevisao++;
       gfx_tex_esquecer(cache[i].linha.tex);
-      glDeleteTextures(1, &cache[i].linha.tex);
+      (glDeleteTextures(1, &cache[i].linha.tex));
     }
     memset(&cache[i], 0, sizeof cache[i]);
   }
@@ -646,6 +652,41 @@ static void abrirEstiloCamada(TxtFamilia familia, int i);
 static void camadaAtualizar(void);
 // Alvo de composicao do contorno da legenda (ver txt_desenhar_borda).
 static GfxMini bordaMini;
+/* Four retained outline masks, at most 2 MiB total. The original scratch
+ * path remains for transforms, unusual state, allocation/memory pressure. */
+#define BORDA_CACHE_N 4
+#define BORDA_CACHE_BYTES (2u * 1024u * 1024u)
+static struct {
+  GfxMini mini;
+  TxtLinha linha;
+  float key[4];
+  unsigned long revisao, uso;
+  int valido;
+} bordaCache[BORDA_CACHE_N];
+static unsigned long bordaUso;
+static struct { GLuint tex; float x,y; unsigned long quadro; unsigned repeticoes; } bordaVisto[BORDA_CACHE_N];
+static int bordaEstavel(GLuint tex, float x, float y) {
+  int slot=-1, velho=0;
+  for (int i=0;i<BORDA_CACHE_N;i++) {
+    if (bordaVisto[i].tex==tex) {slot=i; break;}
+    if (bordaVisto[i].quadro<bordaVisto[velho].quadro) velho=i;
+  }
+  if(slot<0)slot=velho;
+  int igual=bordaVisto[slot].tex==tex && bordaVisto[slot].x==x && bordaVisto[slot].y==y;
+  if (!igual || (bordaVisto[slot].quadro!=quadroTxt && bordaVisto[slot].quadro!=quadroTxt-1))
+    bordaVisto[slot].repeticoes=1;
+  else if (bordaVisto[slot].quadro!=quadroTxt && bordaVisto[slot].repeticoes<2)
+    bordaVisto[slot].repeticoes++;
+  bordaVisto[slot].tex=tex;bordaVisto[slot].x=x;bordaVisto[slot].y=y;bordaVisto[slot].quadro=quadroTxt;
+  return bordaVisto[slot].repeticoes>=2;
+}
+static void bordaCacheLimpar(void) {
+  memset(bordaVisto,0,sizeof bordaVisto);
+  for (int i=0;i<BORDA_CACHE_N;i++) {
+    gfx_mini_liberar(&bordaCache[i].mini);
+    bordaCache[i].valido=0;
+  }
+}
 
 // Quantos caracteres da linha `s` a fonte NAO desenha, e o primeiro deles em
 // *primeiro. Conta so o que faz falta: ASCII nunca, os DECORATIVOS que a fonte
@@ -1121,7 +1162,7 @@ static TTF_Font *fonteNegritoReal(TxtFamilia familia, TxtEstilo estilo, TTF_Font
         // face Bold e nao do borrao do SDL_ttf.
         printf("[leg] negrito: face Bold real de %s, %d px (nao TTF_STYLE_BOLD)\n",
                TXT_FAMILIAS_PT[familia], ajustado);
-        fflush(stdout);
+        (fflush(stdout));
       } else SDL_FreeRW(rw);
     }
   }
@@ -1290,8 +1331,9 @@ static void fecharCamadaAmpliada(int k) {
   for (int i = 0; i < MAX_LINHAS; i++)
     if (cache[i].ocupado && escCamSlot[k] > 0.0f && !strncmp(cache[i].chave, pre, np)) {
       if (cache[i].linha.tex) {
+        bordaRevisao++;
         gfx_tex_esquecer(cache[i].linha.tex);
-        glDeleteTextures(1, &cache[i].linha.tex);
+        (glDeleteTextures(1, &cache[i].linha.tex));
       }
       memset(&cache[i], 0, sizeof cache[i]);
     }
@@ -1361,7 +1403,7 @@ int txt_iniciar(const char *dirRecursos, float escala) {
   snprintf(caminhoPeso[TXT_FAMILIA_LG][2], 512, "%s", "/system/fonts/Roboto-Regular.ttf");
   for (int p = 0; p < 3; p++)
     snprintf(caminhoPeso[TXT_FAMILIA_DROID][p], 512, "%s",
-             access("/system/fonts/DroidSans.ttf", R_OK) == 0 ? "/system/fonts/DroidSans.ttf"
+             (access("/system/fonts/DroidSans.ttf", R_OK)) == 0 ? "/system/fonts/DroidSans.ttf"
                                                               : "/system/fonts/Roboto-Regular.ttf");
 #else
   snprintf(caminhoPeso[TXT_FAMILIA_LG][0], 512, "%s", "/usr/share/fonts/LG_Display-Light.ttf");
@@ -1818,8 +1860,9 @@ static TxtLinha linhaCache(TxtEstilo estilo, const char *s, int r, int g, int b,
   if (cache[slot].ocupado) txt_despejos++;
   if (cache[slot].ocupado && cache[slot].linha.tex) {
     // avisa o gfx: o nome pode ser reutilizado pelo glGenTextures logo abaixo
+    bordaRevisao++;
     gfx_tex_esquecer(cache[slot].linha.tex);
-    glDeleteTextures(1, &cache[slot].linha.tex);
+    (glDeleteTextures(1, &cache[slot].linha.tex));
   }
 
   Uint64 t0 = SDL_GetPerformanceCounter();
@@ -1830,12 +1873,12 @@ static TxtLinha linhaCache(TxtEstilo estilo, const char *s, int r, int g, int b,
   // O slot ja perdeu a textura: sem linha nova ele sai da tabela.
   if (!cv) { cache[slot].ocupado = 0; return vazia; }
 
-  GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
+  GLuint t; (glGenTextures(1, &t)); (glBindTexture(GL_TEXTURE_2D, t));
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, cv->w, cv->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, cv->pixels);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);  // o bind do upload passou por fora do gfx_rect
 
   cache[slot].ocupado = 1;
@@ -2114,7 +2157,7 @@ void txt_desenhar_peso(TxtLinha l, float x, float y, float alpha, float peso) {
 // o contorno e composto OPACO num alvo proprio (um GfxMini 1:1 em pixel de
 // tela) e so entao desenhado UMA vez com `alpha`: a cobertura final e a de
 // um unico desenho. Sem FBO (alvo indisponivel) volta ao empilhado de antes.
-void txt_desenhar_borda(TxtLinha b, float x, float y, int borda, float alpha) {
+static void txtBordaSemCache(TxtLinha b, float x, float y, int borda, float alpha) {
   static const int dir[8][2] = { {-1,-1}, {0,-1}, {1,-1}, {-1,0}, {1,0}, {-1,1}, {0,1}, {1,1} };
   int i;
   if (borda == 2) { txt_desenhar_alpha(b, x + 4.f, y + 4.f, .82f * alpha); return; }
@@ -2130,6 +2173,65 @@ void txt_desenhar_borda(TxtLinha b, float x, float y, int borda, float alpha) {
   for (i = 0; i < 8; i++) txt_desenhar_alpha(b, x + dir[i][0] * 2.f, y + dir[i][1] * 2.f, 1.0f);
   gfx_mini_terminar();
   gfx_mini_desenhar(&bordaMini, (GfxRect){ x - m, y - m, (float)mw / esc, (float)mh / esc }, 0.0f, alpha);
+}
+
+
+void txt_desenhar_borda(TxtLinha b, float x, float y, int borda, float alpha) {
+  static const int dir[8][2] = { {-1,-1}, {0,-1}, {1,-1}, {-1,0}, {1,0}, {-1,1}, {0,1}, {1,1} };
+  int i;
+  if (borda == 2) { txt_desenhar_alpha(b, x + 4.f, y + 4.f, .82f * alpha); return; }
+  if (!b.tex || alpha <= 0.0f) return;
+  /* Fractional/moving phases keep the original path instead of churning
+   * retained targets. Exact layout pixels and animations remain unchanged. */
+  if (!gfx_composicao_estavel() || floorf(x)!=x || floorf(y)!=y) { txtBordaSemCache(b,x,y,borda,alpha); return; }
+  if (!bordaEstavel(b.tex,x,y)) { txtBordaSemCache(b,x,y,borda,alpha); return; }
+  camadaAtualizar();
+  const float m = 4.f;  // margem para a estampa de +-2 e o canto AA
+  float esc = gfx_px_por_unidade();
+  int mw = (int)((b.w + 2.f * m) * esc + 0.5f), mh = (int)((b.h + 2.f * m) * esc + 0.5f);
+  GfxMini *alvo = &bordaMini;
+  int slot = -1, reutilizar = 0;
+  float key[4] = {x,y,esc,ESC_T};
+#ifndef NV_BORDA_CACHE_DESLIGADO
+  if (mw >= 4 && mh >= 4 && gfx_composicao_estavel()) {
+    /* Cache only owned immutable text; caller-created textures retain the
+     * original path. Revision changes before any cached GLuint is deleted. */
+    int proprio = 0;
+    for (int i=0;i<MAX_LINHAS;i++)
+      if (cache[i].ocupado && cache[i].linha.tex == b.tex) { proprio=1; break; }
+    if (proprio) {
+      unsigned long oldest = ~0ul;
+      size_t bytes = 0;
+      for (int i=0;i<BORDA_CACHE_N;i++) {
+        bytes += (size_t)bordaCache[i].mini.w * bordaCache[i].mini.h * 4;
+        if (bordaCache[i].valido && bordaCache[i].revisao == bordaRevisao &&
+            !memcmp(&bordaCache[i].linha,&b,sizeof b) && !memcmp(bordaCache[i].key,key,sizeof key)) {
+          slot=i; reutilizar=1; break;
+        }
+        if (bordaCache[i].uso < oldest) { oldest=bordaCache[i].uso; slot=i; }
+      }
+      if (slot>=0 && !reutilizar && bytes - (size_t)bordaCache[slot].mini.w*bordaCache[slot].mini.h*4 +
+          (size_t)mw*mh*4 > BORDA_CACHE_BYTES) slot=-1;
+      if (slot>=0) alvo=&bordaCache[slot].mini;
+    }
+  }
+#endif
+  if (slot>=0 && !reutilizar) bordaCache[slot].valido=0;
+  if (esc <= 0.0f || mw < 4 || mh < 4 || (!reutilizar && !gfx_mini_alvo(alvo, mw, mh))) {
+    for (i = 0; i < 8; i++) txt_desenhar_alpha(b, x + dir[i][0] * 2.f, y + dir[i][1] * 2.f, alpha);
+    return;
+  }
+  if (!reutilizar) {
+    gfx_mini_comecar(alvo, x - m, y - m, esc);
+    for (i = 0; i < 8; i++) txt_desenhar_alpha(b, x + dir[i][0] * 2.f, y + dir[i][1] * 2.f, 1.0f);
+    gfx_mini_terminar();
+    if (slot>=0) {
+      bordaCache[slot].linha=b; memcpy(bordaCache[slot].key,key,sizeof key);
+      bordaCache[slot].revisao=bordaRevisao; bordaCache[slot].valido=1;
+    }
+  }
+  if (slot>=0) bordaCache[slot].uso=++bordaUso;
+  gfx_mini_desenhar(alvo, (GfxRect){ x - m, y - m, (float)mw / esc, (float)mh / esc }, 0.0f, alpha);
 }
 
 void txt_desenhar_tom(TxtLinha l, float x, float y, float cr, float cg, float cb, float alpha) {

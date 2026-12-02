@@ -1,3 +1,5 @@
+#include "rc_log.h"
+// NV_TPK40: diagnostics compile to no-ops; force legacy TU isolation.
 #include "tex_cache.h"
 // Samsung native (.tpk) cache policy. tests/poster_scroll.c turns it on with
 // NV_TEX_HARNESS_TPK so the Mac harness measures the same code the TV runs.
@@ -810,7 +812,7 @@ static void metQuadro(void) {
            met.baixados, met.decodes, met.envios, met.despejos, met.despejosQuentes,
            nTex, bytesUsados / 1048576.0, orcamento / 1048576L,
            p50, p95, mx, met.quadrosLentos, met.nQuadro);
-    fflush(stdout);
+    (fflush(stdout));
   }
   met.inicio = agora;
   met.pedidos = met.acertos = met.pedidosCartaz = met.acertosCartaz = 0;
@@ -827,7 +829,7 @@ void tex_novo_quadro(void) {
   tex_ms_busca = 0.0;
   (void)texFreqMs;
   if (!mtx) return;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   quadroAtual++;
   amostrar();
 #ifdef NV_TEX_POLITICA_TPK
@@ -883,14 +885,14 @@ void tex_novo_quadro(void) {
 #define BUSCA_MEDIDA(idx, cam, h) do { \
   if (texFreqMs == 0.0) texFreqMs = 1000.0 / (double)SDL_GetPerformanceFrequency(); \
   Uint64 t0_ = SDL_GetPerformanceCounter(); \
-  SDL_LockMutex(mtx); \
+  (SDL_LockMutex(mtx)); \
   (idx) = acharIndice((cam), (h)); \
   tex_ms_busca += (double)(SDL_GetPerformanceCounter() - t0_) * texFreqMs; \
   tex_n_busca++; \
 } while (0)
 #else
 #define BUSCA_MEDIDA(idx, cam, h) do { \
-  SDL_LockMutex(mtx); \
+  (SDL_LockMutex(mtx)); \
   (idx) = acharIndice((cam), (h)); \
   tex_n_busca++; \
 } while (0)
@@ -1011,7 +1013,7 @@ static void dgPublicado(const Item *it, Uint32 uploadEm, Uint32 agora, int logo)
   total = agora - ped;
   if (total < (Uint32)NV_ART_DIAG_MS) return;
   dgHost(it->caminho, host, sizeof host);
-  printf("[art] h=%08lx row=%d kind=%s src=%s host=%s total=%u q=%u net=%u ttfb=%u dq=%u dec=%u uq=%u up=%u\n",
+  NV_RC_QUIET("[art] h=%08lx row=%d kind=%s src=%s host=%s total=%u q=%u net=%u ttfb=%u dq=%u dec=%u uq=%u up=%u\n",
          it->hash, it->dgLinha, dgTipoNome(it, logo), dgOrigemNome(it->dgOrigem), host, total,
          dgDif(it->dgRedeIni ? it->dgRedeIni : it->dgDecIni, ped),
          dgDif(it->dgRedeFim, it->dgRedeIni), it->dgTtfb,
@@ -1028,7 +1030,7 @@ static void dgDesistiu(const Item *it, const char *porque) {
   else if (it->dgRedeIni) dg.cancelDepois++; else dg.cancelFila++;
   if (agora - ped < (Uint32)NV_ART_DIAG_MS && strcmp(porque, "fail")) return;
   dgHost(it->caminho, host, sizeof host);
-  printf("[art] h=%08lx row=%d kind=%s host=%s result=%s after=%u net=%u\n",
+  NV_RC_QUIET("[art] h=%08lx row=%d kind=%s host=%s result=%s after=%u net=%u\n",
          it->hash, it->dgLinha, dgTipoNome(it, it->urgente == 2), host, porque,
          agora - ped, dgDif(it->dgRedeFim ? it->dgRedeFim : agora, it->dgRedeIni));
 }
@@ -1070,14 +1072,14 @@ static void dgQuadro(void) {
                          f->quente == 1 ? "vis" : f->quente == 2 ? "ahead" : f->quente == 3 ? "bg" : "stale");
       if (o >= (int)sizeof ws) { o = (int)sizeof ws - 1; break; }
     }
-    printf("[art-q] net-queue=%d (vis=%d stale=%d ahead=%d oldest-vis=%ums) dec-queue=%d upl-ready=%d "
+    NV_RC_QUIET("[art-q] net-queue=%d (vis=%d stale=%d ahead=%d oldest-vis=%ums) dec-queue=%d upl-ready=%d "
            "inflight=%d/%d refused cap=%d(vis %d) noslot=%d(vis %d) cancel queued=%d started=%d fail=%d "
            "reprio=%d workers=%d/%d busy%s\n",
            nFila, filaVis, filaVelho, filaAdiante, maisVelho, nDec, nUpl, emVoo(), tetoEmVoo(),
            dg.recusaTeto, dg.recusaTetoVis, dg.recusaSlot, dg.recusaSlotVis,
            dg.cancelFila, dg.cancelDepois, dg.falhas, dg.reprioriza,
            ocupados, fiosRedeAtivos, ws);
-    fflush(stdout);
+    (fflush(stdout));
   }
   dg.inicio = agora;
   dg.recusaTeto = dg.recusaTetoVis = dg.recusaSlot = dg.recusaSlotVis = 0;
@@ -1295,7 +1297,7 @@ void tex_residencia_inicio(int foco) { fileiraFoco = foco; }
 int tex_residencia_fileiras(void) { return cachePerfil().fileiras; }
 void tex_residencia_marcar(const char *url, int fileira) {
   if (!mtx || !url || !*url) return;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   int i = acharIndice(url, hashCaminho(url));
   if (i >= 0) {
     int d = abs(fileira - fileiraFoco);
@@ -1429,7 +1431,7 @@ sai:
   met.despejos++;
   if (itens[melhor].card) metAnelPor(met.despejados, &met.despIdx, itens[melhor].hash);
 #endif
-  if (itens[melhor].tex) { gfx_tex_esquecer(itens[melhor].tex); glDeleteTextures(1, &itens[melhor].tex); }
+  if (itens[melhor].tex) { gfx_tex_esquecer(itens[melhor].tex); (glDeleteTextures(1, &itens[melhor].tex)); }
   bytesUsados -= bytesTextura(&itens[melhor]);
   if (bytesUsados < 0) bytesUsados = 0;
   soltarBruto(&itens[melhor]);
@@ -1467,7 +1469,7 @@ static int pressaoAtiva(void) {
     pressaoPct = pressaoPct <= 25 ? 50 : pressaoPct <= 50 ? 75 : 100;
     pressaoAte = SDL_GetTicks() + 5000u;
     printf("[tex] timed memory trim recovering: %d%%\n", pressaoPct);
-    fflush(stdout);
+    (fflush(stdout));
     return pressaoPct < 100 || pressaoLivrePct < 100;
   }
   return 1;
@@ -1515,7 +1517,7 @@ void tex_pressao_reproducao(int ligada) {
   pressaoPlay = pct;
   printf("[tex] reproducao %s: teto a %d%% enquanto o video durar\n",
          ligada ? "aberta" : "fechada", pct);
-  fflush(stdout);
+  (fflush(stdout));
 }
 // Niveis de ComponentCallbacks2.onTrimMemory -> fracao do teto que fica.
 // 5/10/15 sao com o app em primeiro plano (MODERATE/LOW/CRITICAL); 20 e a UI
@@ -1537,7 +1539,7 @@ void tex_pressao_memoria(int nivel) {
   pressaoPct = pct;
   pressaoAte = SDL_GetTicks() + NV_TEX_PRESSAO_MS;
   printf("[tex] pressao de memoria (trim %d): teto a %d%% por %u s\n", nivel, pct, NV_TEX_PRESSAO_MS / 1000u);
-  fflush(stdout);
+  (fflush(stdout));
 }
 #ifdef NV_ANDROID
 #include <jni.h>
@@ -1619,7 +1621,7 @@ void tex_memoria_livre(long livreMb) {
   if (pct != pressaoLivrePct) {
     pressaoLivrePct = pct;
     printf("[tex] MemAvailable=%ld MB: texture cap at %d%%\n", livreMb, pct);
-    fflush(stdout);
+    (fflush(stdout));
   }
   pressaoPlayMin = faixa == 25 ? 20 : faixa == 50 ? (orcMemTotal >= 3500 ? 35 : 20) : 100;
   if (pressaoPlayLigada && pressaoPlayMin < pressaoPlay) pressaoPlay = pressaoPlayMin;
@@ -1627,7 +1629,7 @@ void tex_memoria_livre(long livreMb) {
 void tex_aliviar(void) {
   tex_pressao_memoria(80);
   if (!mtx) return;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   soltarCpu(1);
   podar();
   SDL_UnlockMutex(mtx);
@@ -1809,7 +1811,7 @@ void tex_cache_dir(const char *dir) {
   //
   // O app nao consegue consertar (chmod de quem nao e dono falha), mas TEM de
   // dizer. Sem esta linha o defeito nao tem como ser atribuido a causa.
-  if (access(dirCache, W_OK) != 0)
+  if ((access(dirCache, W_OK)) != 0)
     printf("[tex] PASTA DE CACHE SEM ESCRITA: %s — toda imagem baixada sera"
            " descartada (confira o dono, o deploy carimba o uid do Mac)\n",
            dirCache);
@@ -1858,7 +1860,7 @@ void tex_cache_dir(const char *dir) {
 #else
   iniciarGravador();
 #endif
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 #ifdef __EMSCRIPTEN__
@@ -1930,7 +1932,7 @@ static void podarCacheDisco(void) {
   }
   printf("[tex] cache de disco podado: %d arquivo(s) antigos, agora %.1f MB\n",
          j, cacheDiscoBytes / 1048576.0);
-  fflush(stdout);
+  (fflush(stdout));
 }
 #endif
 
@@ -1973,7 +1975,7 @@ static pthread_mutex_t arqDiscoMtx = PTHREAD_MUTEX_INITIALIZER;
 static void arqDiscoRegistrar(const char *dst) {
   unsigned long h = hashCaminho(dst);
   int i;
-  pthread_mutex_lock(&arqDiscoMtx);
+  (pthread_mutex_lock(&arqDiscoMtx));
   for (i = 0; i < nArqDisco && arqDisco[i] != h; i++) {}
   if (i == nArqDisco) {
     if (nArqDisco < NV_ARQ_DISCO_MAX) arqDisco[nArqDisco++] = h;
@@ -1984,7 +1986,7 @@ static void arqDiscoRegistrar(const char *dst) {
 static int arqDiscoTem(const char *dst) {
   unsigned long h = hashCaminho(dst);
   int i, achou = 0;
-  pthread_mutex_lock(&arqDiscoMtx);
+  (pthread_mutex_lock(&arqDiscoMtx));
   for (i = 0; i < nArqDisco && !achou; i++) achou = arqDisco[i] == h;
   pthread_mutex_unlock(&arqDiscoMtx);
   return achou;
@@ -1999,12 +2001,12 @@ static int discoProtegido(const char *caminho, void *ctx) {
   int i, protegido = 0;
   (void)ctx;
   if (cachearte_nativo_protegido(caminho)) return 1;
-  pthread_mutex_lock(&vidaMtx);
+  (pthread_mutex_lock(&vidaMtx));
   if (!mtx) { pthread_mutex_unlock(&vidaMtx); return 0; }
 #ifdef NV_TEX_TEST_BEFORE_DISK_LOCK
   NV_TEX_TEST_BEFORE_DISK_LOCK();
 #endif
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   for (i = 0; i < nMax; i++) {
     char local[600];
     if (itens[i].estado != PENDENTE) continue;
@@ -2055,11 +2057,11 @@ static int gravarArquivo(const char *dst, const char *sufixo,
     size_t esc = 0;
     int fim = 0;
     errno = 0;
-    f = fopen(tmp, "wb");
+    f = (fopen(tmp, "wb"));
     if (f) {
-      esc = fwrite(corpo, 1, (size_t)n, f);
+      esc = (fwrite(corpo, 1, (size_t)n, f));
       erro = errno;
-      fim = fclose(f);
+      fim = (fclose(f));
       if (fim != 0 && !erro) erro = errno;
       if (esc == (size_t)n && fim == 0) {
         if (rename(tmp, dst) == 0) { ok = 1; break; }
@@ -2069,7 +2071,7 @@ static int gravarArquivo(const char *dst, const char *sufixo,
     if (!erro) erro = EIO;
     printf("[tex] gravacao incompleta (%zu de %ld B, erro %d: %s): %.70s\n",
            esc, n, erro, strerror(erro), dst);
-    fflush(stdout);
+    (fflush(stdout));
     remove(tmp);
     if (tentativa == 0 && (erro == ENOSPC || erro == EDQUOT)) {
       podarSePreciso(n, 1);
@@ -2123,14 +2125,14 @@ static void *fioGravador(void *arg) {
   podarSePreciso(0, 0);
   for (;;) {
     char descartar[600] = "";
-    pthread_mutex_lock(&gravMtx);
+    (pthread_mutex_lock(&gravMtx));
     while (!gravN) { pthread_cond_broadcast(&gravVazia); pthread_cond_wait(&gravCond, &gravMtx); }
     gravAtual = filaGrav[gravIni];
     filaGrav[gravIni].b = NULL;
     gravIni = (gravIni + 1) % NV_GRAV_MAX; gravN--;
     pthread_mutex_unlock(&gravMtx);
     if (gravAtual.b) gravarArquivo(gravAtual.dst, ".fila", gravAtual.b, gravAtual.n);
-    pthread_mutex_lock(&gravMtx);
+    (pthread_mutex_lock(&gravMtx));
     // O decode pode recusar o corpo enquanto fwrite ainda esta em curso.
     // Nao libera o buffer do gravador; remove o arquivo depois do rename.
     if (gravAtual.cancelada) {
@@ -2140,7 +2142,7 @@ static void *fioGravador(void *arg) {
         cachearte_nativo_indice_remover(descartar);
         publicarDiscoNativo();
       }
-      pthread_mutex_lock(&gravMtx);
+      (pthread_mutex_lock(&gravMtx));
     }
     gravBytes -= gravAtual.n;
     free(gravAtual.b); gravAtual.b = NULL; gravAtual.dst[0] = 0; gravAtual.n = 0;
@@ -2162,7 +2164,7 @@ static void limparCacheEnvenenado(void) {
   FILE *f;
   if (!dirCache[0]) return;
   snprintf(marca, sizeof marca, "%s/.limpo-143", dirCache);
-  if (access(marca, F_OK) == 0) return;
+  if ((access(marca, F_OK)) == 0) return;
   d = opendir(dirCache);
   if (d) {
     while ((e = readdir(d)) != NULL) {
@@ -2172,14 +2174,14 @@ static void limparCacheEnvenenado(void) {
     }
     closedir(d);
   }
-  f = fopen(marca, "w");
-  if (f) { fputs("1\n", f); fclose(f); }
+  f = (fopen(marca, "w"));
+  if (f) { fputs("1\n", f); (fclose(f)); }
   printf("[tex] cache de arte limpo uma vez (1.4.3): %ld arquivo(s)\n", n);
-  fflush(stdout);
+  (fflush(stdout));
 }
 static void iniciarGravador(void) {
   pthread_t t;
-  pthread_mutex_lock(&gravMtx);
+  (pthread_mutex_lock(&gravMtx));
   if (!gravIniciado && pthread_create(&t, NULL, fioGravador, NULL) == 0) {
     pthread_detach(t); gravIniciado = 1;
   }
@@ -2190,9 +2192,9 @@ static int enfileirarGravacao(const char *dst, const unsigned char *b, long n) {
   unsigned char *copia;
   int ok = 0;
   if (!dst || !b || n <= 0) return 0;
-  pthread_mutex_lock(&gravMtx);
+  (pthread_mutex_lock(&gravMtx));
   if (gravIniciado && gravN < NV_GRAV_MAX && gravBytes + n <= NV_GRAV_BYTES &&
-      (copia = (unsigned char *)malloc((size_t)n)) != NULL) {
+      (copia = (unsigned char *)(malloc((size_t)n))) != NULL) {
     Grav *g = &filaGrav[(gravIni + gravN) % NV_GRAV_MAX];
     memcpy(copia, b, (size_t)n);
     snprintf(g->dst, sizeof g->dst, "%s", dst);
@@ -2211,11 +2213,11 @@ static int enfileirarGravacao(const char *dst, const unsigned char *b, long n) {
 /* Copia dos bytes ainda nao gravados de `dst`, se houver. */
 static int gravacaoPendente(const char *dst, unsigned char **b, long *n) {
   int i, ok = 0;
-  pthread_mutex_lock(&gravMtx);
+  (pthread_mutex_lock(&gravMtx));
   for (i = -1; i < gravN && !ok; i++) {
     Grav *g = i < 0 ? &gravAtual : &filaGrav[(gravIni + i) % NV_GRAV_MAX];
     if (g->b && !g->cancelada && !strcmp(g->dst, dst) &&
-        (*b = (unsigned char *)malloc((size_t)g->n)) != NULL) {
+        (*b = (unsigned char *)(malloc((size_t)g->n))) != NULL) {
       memcpy(*b, g->b, (size_t)g->n); *n = g->n; ok = 1;
     }
   }
@@ -2225,7 +2227,7 @@ static int gravacaoPendente(const char *dst, unsigned char **b, long *n) {
 /* O decode recusou os bytes: nao deixa a fila gravar veneno no cache. */
 static void cancelarGravacao(const char *dst) {
   int i;
-  pthread_mutex_lock(&gravMtx);
+  (pthread_mutex_lock(&gravMtx));
   if (gravAtual.b && !strcmp(gravAtual.dst, dst)) gravAtual.cancelada = 1;
   for (i = 0; i < gravN; i++) {
     Grav *g = &filaGrav[(gravIni + i) % NV_GRAV_MAX];
@@ -2235,7 +2237,7 @@ static void cancelarGravacao(const char *dst) {
 }
 /* Testes: espera a fila esvaziar (a gravacao em curso inclusive). */
 void tex_cache_esperar_gravacoes(void) {
-  pthread_mutex_lock(&gravMtx);
+  (pthread_mutex_lock(&gravMtx));
   while (gravIniciado && (gravN || gravAtual.b)) pthread_cond_wait(&gravVazia, &gravMtx);
   pthread_mutex_unlock(&gravMtx);
 }
@@ -2315,17 +2317,17 @@ static void negCarregar(void) {
   int i = 0;
   if (!dirCache[0]) return;
   negCaminho(cam, sizeof cam);
-  f = fopen(cam, "rb");
+  f = (fopen(cam, "rb"));
   if (!f) return;
-  pthread_mutex_lock(&negMtx);
+  (pthread_mutex_lock(&negMtx));
   { unsigned long h; long ate;
-    while (i < NV_NEG_N && fread(&h, sizeof h, 1, f) == 1 && fread(&ate, sizeof ate, 1, f) == 1)
+    while (i < NV_NEG_N && (fread(&h, sizeof h, 1, f)) == 1 && (fread(&ate, sizeof ate, 1, f)) == 1)
       if (ate > agora && ate - agora <= NV_NEG_404_S) {
         negArte[i].h = h; negArte[i].ate = ate; negArte[i].fixa = 1; i++;
       } }
   pthread_mutex_unlock(&negMtx);
-  fclose(f);
-  if (i) { printf("[tex] arte negativa: %d url(s) sem arte lembradas do disco\n", i); fflush(stdout); }
+  (fclose(f));
+  if (i) { printf("[tex] arte negativa: %d url(s) sem arte lembradas do disco\n", i); (fflush(stdout)); }
 #endif
 }
 static void negGravar(void) {
@@ -2337,16 +2339,16 @@ static void negGravar(void) {
   if (!dirCache[0]) return;
   negCaminho(cam, sizeof cam);
   snprintf(tmp, sizeof tmp, "%s.parcial", cam);
-  f = fopen(tmp, "wb");
+  f = (fopen(tmp, "wb"));
   if (!f) return;
-  pthread_mutex_lock(&negMtx);
+  (pthread_mutex_lock(&negMtx));
   for (i = 0; i < NV_NEG_N; i++)
     if (negArte[i].fixa && negArte[i].ate > agora) {
-      fwrite(&negArte[i].h, sizeof negArte[i].h, 1, f);
-      fwrite(&negArte[i].ate, sizeof negArte[i].ate, 1, f);
+      (fwrite(&negArte[i].h, sizeof negArte[i].h, 1, f));
+      (fwrite(&negArte[i].ate, sizeof negArte[i].ate, 1, f));
     }
   pthread_mutex_unlock(&negMtx);
-  if (fclose(f) == 0) rename(tmp, cam); else remove(tmp);
+  if ((fclose(f)) == 0) rename(tmp, cam); else remove(tmp);
 #endif
 }
 static int negTem(const char *url) {
@@ -2354,7 +2356,7 @@ static int negTem(const char *url) {
   long agora = (long)time(NULL);
   int i, r = 0;
   pthread_once(&negCarregada, negCarregar);
-  pthread_mutex_lock(&negMtx);
+  (pthread_mutex_lock(&negMtx));
   for (i = 0; i < NV_NEG_N; i++)
     if (negArte[i].h == h && negArte[i].ate > agora) { r = 1; negAcertos++; break; }
   pthread_mutex_unlock(&negMtx);
@@ -2364,7 +2366,7 @@ __attribute__((unused)) static void negPor(const char *url, int segundos, int fi
   unsigned long h = hashCaminho(url);
   long agora = (long)time(NULL);
   int i, alvo = 0;
-  pthread_mutex_lock(&negMtx);
+  (pthread_mutex_lock(&negMtx));
   for (i = 0; i < NV_NEG_N; i++) {
     if (negArte[i].h == h) { alvo = i; break; }
     if (negArte[i].ate < negArte[alvo].ate) alvo = i;   // vencida/livre primeiro
@@ -2389,7 +2391,7 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
     if (trace) trace->resolveMs += SDL_GetTicks() - t;
     if (r < 0) {
       printf("[tex] fonte sem fundo para: %s\n", urlLog(url, urlLogBuf, sizeof urlLogBuf));
-      fflush(stdout);
+      (fflush(stdout));
       return NULL;
     }
     if (r > 0) return baixarImagem(real, n, trace);
@@ -2479,7 +2481,7 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
     // falha, cada quadro pedia de novo as mesmas URLs, para sempre.
     if (corpo) printf("[tex] corpo curto (%ld B): %s\n", *n, urlLog(url, urlLogBuf, sizeof urlLogBuf));
     else       printf("[tex] download falhou (sem corpo): %s\n", urlLog(url, urlLogBuf, sizeof urlLogBuf));
-    fflush(stdout);
+    (fflush(stdout));
     // #205: corpo curto demais para ser imagem (0 B incluso) e resposta que
     // "deu certo": falha COM RECUO. Sem isto a URL refetchava a cada item
     // para sempre — no caminho Android o corpo chegava inteiro e media 0 B.
@@ -2500,7 +2502,7 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
         *n > 12 && b0[8] == 'W' && b0[9] == 'E' && b0[10] == 'B' && b0[11] == 'P'));
     if (!ok) {
       printf("[tex] resposta nao e imagem (%ld B): %s\n", *n, urlLog(url, urlLogBuf, sizeof urlLogBuf));
-      fflush(stdout);
+      (fflush(stdout));
       free(corpo);
       return NULL;
     } }
@@ -2536,11 +2538,11 @@ static int gravarLocal(const char *dst, const char *corpo, long n,
   snprintf(tmp, sizeof tmp, "%s.parcial", dst);
   if (stat(dst, &st) == 0) anterior = (long)st.st_size;
   errno = 0;
-  f = fopen(tmp, "wb");
+  f = (fopen(tmp, "wb"));
   if (f) {
-    esc = fwrite(corpo, 1, (size_t)n, f);
+    esc = (fwrite(corpo, 1, (size_t)n, f));
     erro = errno;
-    fim = fclose(f);
+    fim = (fclose(f));
     if (fim != 0 && !erro) erro = errno;
     if (esc == (size_t)n && fim == 0) {
       if (rename(tmp, dst) == 0) ok = 1;
@@ -2551,7 +2553,7 @@ static int gravarLocal(const char *dst, const char *corpo, long n,
     if (!erro) erro = EIO;
     printf("[tex] gravacao incompleta (%zu de %ld B, erro %d: %s): %.70s\n",
            esc, n, erro, strerror(erro), dst);
-    fflush(stdout);
+    (fflush(stdout));
     remove(tmp);
   } else {
     cacheDiscoBytes += n - anterior;
@@ -2575,13 +2577,13 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
   if (!dirCache[0]) return 0;
   nomeDeCache(url, dst, tam);
   Uint32 cacheEm = SDL_GetTicks();
-  f = fopen(dst, "rb");
-  if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fclose(f);
+  f = (fopen(dst, "rb"));
+  if (f) { (fseek(f, 0, SEEK_END)); n = (ftell(f)); (fclose(f));
     if (n > 512) {
       unsigned char sig[12] = {0};
-      FILE *check = fopen(dst, "rb");
-      size_t got = check ? fread(sig, 1, sizeof sig, check) : 0;
-      if (check) fclose(check);
+      FILE *check = (fopen(dst, "rb"));
+      size_t got = check ? (fread(sig, 1, sizeof sig, check)) : 0;
+      if (check) (fclose(check));
       { int valid = got >= 4 && (
           (sig[0] == 0xFF && sig[1] == 0xD8) ||
           (sig[0] == 0x89 && sig[1] == 0x50 && sig[2] == 0x4E && sig[3] == 0x47) ||
@@ -2626,11 +2628,11 @@ static int acertoDisco(const char *dst, TexFetchTrace *trace) {
   size_t got = 0;
   long n = 0;
   int valido = 0;
-  FILE *f = fopen(dst, "rb");
+  FILE *f = (fopen(dst, "rb"));
   if (f) {
-    got = fread(sig, 1, sizeof sig, f);
-    if (!fseek(f, 0, SEEK_END)) n = ftell(f);
-    fclose(f);
+    got = (fread(sig, 1, sizeof sig, f));
+    if (!(fseek(f, 0, SEEK_END))) n = (ftell(f));
+    (fclose(f));
     valido = n > 512 && got >= 4 && (
         (sig[0] == 0xFF && sig[1] == 0xD8) ||
         (sig[0] == 0x89 && sig[1] == 0x50 && sig[2] == 0x4E && sig[3] == 0x47) ||
@@ -2726,7 +2728,7 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
   const char *pedido = url;   // o caminho do item; `url` pode virar a variante
   char certo[NV_TEX_URL_MAX];
   int limitePedido;
-  SDL_LockMutex(mtx); limitePedido = limiteDaVariante(&itens[idx]); SDL_UnlockMutex(mtx);
+  (SDL_LockMutex(mtx)); limitePedido = limiteDaVariante(&itens[idx]); SDL_UnlockMutex(mtx);
 #ifdef __EMSCRIPTEN__
   if (!strncmp(url, "http://", 7) || !strncmp(url, "https://", 8)) {
     long n = 0;
@@ -2753,7 +2755,7 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
       } }
     // O RESTO DA ESCADA (TMDB, still do metahub): artetamanho.h.
     if (arte_tamanho_url(url, limitePedido, certo, sizeof certo)) url = certo;
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     if (mesmoPedido(idx, pedido)) itens[idx].limiteTamanho = url != pedido ? limitePedido : 0;
     SDL_UnlockMutex(mtx);
     // JA ESTA NA PASTA (um GIF de outra vez ou desta sessao): o arquivo serve,
@@ -2797,7 +2799,7 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
     /* JPEG/PNG/WebP bytes are already compressed. Persist the response as-is;
      * decoding remains the existing worker path and no raw RGBA is stored. */
     if (foiRede && *foiRede) cachearte_salvar(url, variante, corpo, n, 0);
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     if (!mesmoPedido(idx, pedido)) {
       int salvo = salvarPedidoMovido(pedido, url, limitePedido, corpo, n, variante);
       SDL_UnlockMutex(mtx);
@@ -2831,7 +2833,7 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
     // teto maior, procura outro nome e baixa o maior.
     { int usar = arte_tamanho_url(url, limitePedido, certo, sizeof certo);
       if (usar) url = certo;
-      SDL_LockMutex(mtx);
+      (SDL_LockMutex(mtx));
       if (mesmoPedido(idx, pedido)) itens[idx].limiteTamanho = usar ? limitePedido : 0;
       SDL_UnlockMutex(mtx); }
     nomeDeCache(url, dst, tam);
@@ -2860,7 +2862,7 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
         enfileirarGravacao(dst, corpo, n);
         if (trace) trace->persistMs += SDL_GetTicks() - persistEm; }
     }
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     // Backpressure compressed responses too; at most the network workers keep
     // one bounded response each while waiting for the decode queue to drain.
     while (rodando && mesmoPedido(idx, pedido)) {
@@ -2932,30 +2934,30 @@ static int fundoPode(int meu) {
 static void fundoBaixar(int meu, const char *url) {
   char dst[600]; unsigned char *b = NULL; long n = 0;
   nomeDeCache(url, dst, sizeof dst);
-  if (cachearte_nativo_indice_tem(dst) || access(dst, R_OK) == 0 ||
+  if (cachearte_nativo_indice_tem(dst) || (access(dst, R_OK)) == 0 ||
       gravacaoPendente(dst, &b, &n)) {
     free(b);
-    SDL_LockMutex(mtx); met.fundoJaTinha++; SDL_UnlockMutex(mtx);
+    (SDL_LockMutex(mtx)); met.fundoJaTinha++; SDL_UnlockMutex(mtx);
     return;
   }
-  SDL_LockMutex(mtx); snprintf(fundoEmVoo[meu], sizeof fundoEmVoo[meu], "%s", dst); SDL_UnlockMutex(mtx);
+  (SDL_LockMutex(mtx)); snprintf(fundoEmVoo[meu], sizeof fundoEmVoo[meu], "%s", dst); SDL_UnlockMutex(mtx);
   { TexFetchTrace t = {0, 0, 0, 0, 0, 0, &fioRede[meu].cancelar};
     b = (unsigned char *)baixarImagem(url, &n, &t); }
   if (b && n > 512 &&
       ((b[0] == 0xFF && b[1] == 0xD8) || (b[0] == 0x89 && b[1] == 0x50) ||
        (n >= 12 && !memcmp(b, "RIFF", 4) && !memcmp(b + 8, "WEBP", 4)))) {
     enfileirarGravacao(dst, b, n);
-    SDL_LockMutex(mtx); met.fundoBaixados++; SDL_UnlockMutex(mtx);
+    (SDL_LockMutex(mtx)); met.fundoBaixados++; SDL_UnlockMutex(mtx);
   }
   free(b);
-  SDL_LockMutex(mtx); fundoEmVoo[meu][0] = 0; SDL_UnlockMutex(mtx);
+  (SDL_LockMutex(mtx)); fundoEmVoo[meu][0] = 0; SDL_UnlockMutex(mtx);
 }
 // Without mtx: a demand fetch for a file a background worker is downloading
 // waits for it (bounded) instead of downloading the same poster twice.
 static void fundoEsperar(const char *dst) {
   for (int t = 0; t < 150; t++) {
     int ocupado = 0;
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     for (int k = 0; k < NV_TEX_FIOS_REDE; k++) if (!strcmp(fundoEmVoo[k], dst)) ocupado = 1;
     SDL_UnlockMutex(mtx);
     if (!ocupado) return;
@@ -2974,7 +2976,7 @@ static int threadRede(void *arg) {
     char caminho[NV_TEX_URL_MAX], local[600];
     Uint32 filaEm = 0, filaWait = 0;
     int urgente = 0;
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
 #ifdef NV_TEX_FUNDO
     // .tpk: "something to take" also means a host below its cap (redeAgendar).
     while (rodando && (!filaRedeElegivel() || meu >= fiosRedeAtivos) && !fundoPode(meu))
@@ -2989,7 +2991,7 @@ static int threadRede(void *arg) {
       dgHost(u, fioRede[meu].host, sizeof fioRede[meu].host);
       SDL_UnlockMutex(mtx);
       fundoBaixar(meu, u);
-      SDL_LockMutex(mtx);
+      (SDL_LockMutex(mtx));
       fundoAtivos--; fioRede[meu].desde = 0; fioRede[meu].cancelar = 0;
       SDL_CondBroadcast(cond);
       SDL_UnlockMutex(mtx);
@@ -3039,12 +3041,12 @@ static int threadRede(void *arg) {
     if (filaEm) {
       filaWait = SDL_GetTicks() - filaEm;
       if (urgente == 2 || filaWait >= NV_TEX_TRACE_MS)
-        printf("[tex-trace] fila-rede hash=%08lx wait=%u urgente=%d\n",
+        NV_RC_QUIET("[tex-trace] fila-rede hash=%08lx wait=%u urgente=%d\n",
                hashCaminho(caminho), (unsigned)filaWait, urgente);
     }
 
     // Caminho local devolve na hora; so URL sai para a rede.
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     if (itens[idx].estado != PENDENTE || pedidoObsoleto(&itens[idx])) {
       if (itens[idx].estado == PENDENTE) {
 #ifdef NV_TEX_POLITICA_TPK
@@ -3075,7 +3077,7 @@ static int threadRede(void *arg) {
       metFoiRede = foiRede && baixou > 0;
 #ifdef NV_TEX_POLITICA_TPK
       { int cancelado, motivo, mesmo;
-        SDL_LockMutex(mtx);
+        (SDL_LockMutex(mtx));
         cancelado = fioRede[meu].cancelar; motivo = fioRede[meu].motivo;
         if (foiRede && !cancelado && (redeMs >= 2u * NV_TEX_HOST_LENTO_MS ||
                                      (!baixou && redeMs >= NV_TEX_HOST_LENTO_MS)))
@@ -3112,7 +3114,7 @@ static int threadRede(void *arg) {
 #endif
       if (urgente == 2) logoOrigem(caminho, foiRede ? "rede" : "disco", redeMs);
       if (!baixou || urgente == 2 || redeMs >= NV_TEX_TRACE_MS)
-        printf("[tex-trace] fetch hash=%08lx phase=%s total_ms=%u net_ms=%u resolve_ms=%u cache_ms=%u persist_ms=%u image_requests=%u ok=%d urgente=%d\n",
+        NV_RC_QUIET("[tex-trace] fetch hash=%08lx phase=%s total_ms=%u net_ms=%u resolve_ms=%u cache_ms=%u persist_ms=%u image_requests=%u ok=%d urgente=%d\n",
                hashCaminho(caminho), foiRede ? "http" : "disk-cache",
                (unsigned)redeMs, (unsigned)trace.netMs, (unsigned)trace.resolveMs,
                (unsigned)trace.cacheMs, (unsigned)trace.persistMs, trace.netCalls,
@@ -3123,7 +3125,7 @@ static int threadRede(void *arg) {
       if (!baixou) {
       // Falhou o download. Marca como falha AQUI para o recuo valer — antes o
       // decode e que marcava, e ate la o item ficava PENDENTE ocupando slot.
-      SDL_LockMutex(mtx);
+      (SDL_LockMutex(mtx));
       if (itens[idx].estado != PENDENTE || pedidoObsoleto(&itens[idx])) {
         if (itens[idx].estado == PENDENTE) desistir(idx);
         SDL_UnlockMutex(mtx);
@@ -3150,14 +3152,14 @@ static int threadRede(void *arg) {
     { unsigned char mag[4] = {0, 0, 0, 0};
       int temArq = 0;
       FILE *g;
-      SDL_LockMutex(mtx);
+      (SDL_LockMutex(mtx));
       temArq = !(itens[idx].bruto && itens[idx].nBruto >= 4);
       SDL_UnlockMutex(mtx);
-      if (temArq && (g = fopen(local, "rb")) != NULL) {
-        temArq = fread(mag, 1, 4, g) == 4 ? 2 : 0;
-        fclose(g);
+      if (temArq && (g = (fopen(local, "rb"))) != NULL) {
+        temArq = (fread(mag, 1, 4, g)) == 4 ? 2 : 0;
+        (fclose(g));
       }
-      SDL_LockMutex(mtx);
+      (SDL_LockMutex(mtx));
       if (itens[idx].estado == PENDENTE && !pedidoObsoleto(&itens[idx])) {
         if (itens[idx].bruto && itens[idx].nBruto >= 4) {
           memcpy(itens[idx].magica, itens[idx].bruto, 4); itens[idx].temMagica = 1;
@@ -3166,7 +3168,7 @@ static int threadRede(void *arg) {
         }
       }
       SDL_UnlockMutex(mtx); }
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
 #ifdef NV_TEX_POLITICA_TPK
     if (metFoiRede) met.baixados++;
 #endif
@@ -3310,12 +3312,12 @@ SDL_Surface *tex_reduzir(SDL_Surface *src, int lw, int lh) {
   // vertical em 64 bits, porque soma linhas ja somadas vezes outro peso.
   int faixaH = sh / lh + 3;
   size_t faixaPitch = (size_t)sw * 4;
-  unsigned char *faixa = (unsigned char *)malloc(faixaPitch * (size_t)faixaH);
-  unsigned *lin = (unsigned *)malloc(sizeof(unsigned) * (size_t)lw * 5);
+  unsigned char *faixa = (unsigned char *)(malloc(faixaPitch * (size_t)faixaH));
+  unsigned *lin = (unsigned *)(malloc(sizeof(unsigned) * (size_t)lw * 5));
   unsigned long long *acc =
-      (unsigned long long *)malloc(sizeof(unsigned long long) * (size_t)lw * 5);
+      (unsigned long long *)(malloc(sizeof(unsigned long long) * (size_t)lw * 5));
   // Por coluna de destino: x0, x1 (exclusivo), peso do primeiro, peso do ultimo.
-  int *cx = (int *)malloc(sizeof(int) * (size_t)lw * 4);
+  int *cx = (int *)(malloc(sizeof(int) * (size_t)lw * 4));
   if (!faixa || !lin || !acc || !cx) {
     free(faixa); free(lin); free(acc); free(cx);
     SDL_FreeSurface(dst);
@@ -3430,7 +3432,7 @@ static int mipCpuAtivo(void) {
       // piramide sai no fio de decode e sobe so como glTexImage2D.
       if (ptv_gpu_utgard_atual()) {
         mipCpu = 1;
-        printf("[tex] mip=cpu (Utgard)\n"); fflush(stdout);
+        printf("[tex] mip=cpu (Utgard)\n"); (fflush(stdout));
       }
     }
   }
@@ -3479,8 +3481,8 @@ static long subirNiveis(SDL_Surface *base) {
   int nivel = 1;
   SDL_Surface *s;
   for (s = (SDL_Surface *)base->userdata; s; s = (SDL_Surface *)s->userdata, nivel++) {
-    glTexImage2D(GL_TEXTURE_2D, nivel, GL_RGBA, s->w, s->h, 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, s->pixels);
+    (glTexImage2D(GL_TEXTURE_2D, nivel, GL_RGBA, s->w, s->h, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, s->pixels));
     bytes += (long)s->w * s->h * 4;
   }
   return bytes;
@@ -3507,16 +3509,16 @@ static SDL_Surface *gifFotoArquivo(const char *caminho, int limite, int *ow, int
   unsigned char magic[4], *b;
   long n;
   SDL_Surface *s = NULL;
-  FILE *f = fopen(caminho, "rb");
+  FILE *f = (fopen(caminho, "rb"));
   if (!f) return NULL;
-  if (fread(magic, 1, sizeof magic, f) != sizeof magic || memcmp(magic, "GIF8", 4) ||
-      fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) < 14 || n > 32L * 1024 * 1024 ||
-      fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
-  b = malloc((size_t)n);
-  if (b && fread(b, 1, (size_t)n, f) == (size_t)n)
+  if ((fread(magic, 1, sizeof magic, f)) != sizeof magic || memcmp(magic, "GIF8", 4) ||
+      (fseek(f, 0, SEEK_END)) != 0 || (n = (ftell(f))) < 14 || n > 32L * 1024 * 1024 ||
+      (fseek(f, 0, SEEK_SET)) != 0) { (fclose(f)); return NULL; }
+  b = (malloc((size_t)n));
+  if (b && (fread(b, 1, (size_t)n, f)) == (size_t)n)
     s = gifFotoMem(b, (size_t)n, limite, ow, oh);
   free(b);
-  fclose(f);
+  (fclose(f));
   return s;
 }
 #endif
@@ -3583,7 +3585,7 @@ static int threadDecode(void *arg) {
   // quatro nucleos. Se o pior quadro voltar a 40 ms com pend>0, volta o LOW.
   SDL_SetThreadPriority(SDL_THREAD_PRIORITY_NORMAL);
   for (;;) {
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
 #ifdef NV_TEX_POLITICA_TPK
     while (rodando && (!decTemElegivel() || !decodeCabe()))
       SDL_CondWaitTimeout(condDec, mtx, 20);
@@ -3664,7 +3666,7 @@ static int threadDecode(void *arg) {
     if (filaEm) {
       filaWait = SDL_GetTicks() - filaEm;
       if (logoPedido || filaWait >= NV_TEX_TRACE_MS)
-        printf("[tex-trace] fila-decode hash=%08lx wait=%u kind=%s limite=%d\n",
+        NV_RC_QUIET("[tex-trace] fila-decode hash=%08lx wait=%u kind=%s limite=%d\n",
                hashCaminho(urlOrig), (unsigned)filaWait,
                localDireto ? "local" : "remote", limite);
     }
@@ -3695,8 +3697,8 @@ static int threadDecode(void *arg) {
     // A MAGICA do arquivo (Item.magica): quem veio direto do disco
     // (discoDireto) nao passou pelo fio de rede, que e quem a lia.
 #ifndef __EMSCRIPTEN__
-    { FILE *g = fopen(caminho, "rb");
-      if (g) { temMagDec = fread(magDec, 1, 4, g) == 4; fclose(g); } }
+    { FILE *g = (fopen(caminho, "rb"));
+      if (g) { temMagDec = (fread(magDec, 1, 4, g)) == 4; (fclose(g)); } }
 #endif
     // JPEG SAI DO DECODIFICADOR JA REDUZIDO (jpegrapido.h): 1/2, 1/4 ou 1/8
     // dentro da DCT, o que cobre o pedido. srcW/srcH ficam com o tamanho do
@@ -3820,11 +3822,11 @@ static int threadDecode(void *arg) {
                  dt >= 250 ? "lento" : "logo", (unsigned)dt, (unsigned)(tLoad - t0), (unsigned)(SDL_GetTicks() - tLoad),
                  srcW, srcH, conv->w, conv->h, urlLog(urlOrig, lb, sizeof lb)); }
         if (limTam > 0) printf("[tex] (variante do tamanho, teto %d)\n", limTam);
-        printf("[tex-trace] decode hash=%08lx kind=%s queue=%u total=%u load=%u reduce=%u src=%dx%d out=%dx%d\n",
+        NV_RC_QUIET("[tex-trace] decode hash=%08lx kind=%s queue=%u total=%u load=%u reduce=%u src=%dx%d out=%dx%d\n",
                hashCaminho(urlOrig), localDireto ? "local" : "remote",
                (unsigned)filaWait, (unsigned)dt, (unsigned)(tLoad - t0),
                (unsigned)(SDL_GetTicks() - tLoad), srcW, srcH, conv->w, conv->h);
-        fflush(stdout);
+        (fflush(stdout));
       } }
     if (getenv("NUVIO_TEX_LOG") && conv)
       { char lb[160];
@@ -3921,7 +3923,7 @@ static int threadDecode(void *arg) {
                (double)(SDL_GetPerformanceCounter() - c0) * 1e6 /
                  (double)SDL_GetPerformanceFrequency(),
                conv->w, conv->h, pal.ok ? "com cor" : "sem cor");
-        fflush(stdout);
+        (fflush(stdout));
       }
       if (heroiPedido || pal.transparente) corviva_anotar(urlOrig, &pal);
     }
@@ -3937,7 +3939,7 @@ static int threadDecode(void *arg) {
       tex_piramide_cpu(conv);
 
     int falhou = 0;
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     decodeReservado -= reserva;
 #ifdef NV_TEX_POLITICA_TPK
     if (faixaGrande) { decGrandesAtivos--; SDL_CondBroadcast(condDec); }
@@ -3952,7 +3954,7 @@ static int threadDecode(void *arg) {
     if (strcmp(itens[idx].caminho, urlOrig)) {
       if (conv) liberarSup(conv);
       { char lb[160]; printf("[tex] decode descartado: o slot virou outro pedido (%s)\n", urlLog(urlOrig, lb, sizeof lb)); }
-      fflush(stdout);
+      (fflush(stdout));
       SDL_UnlockMutex(mtx);
       continue;
     }
@@ -4043,10 +4045,10 @@ static int threadDecode(void *arg) {
       // que este defeito ja consumiu duas hipoteses erradas — webp (o metahub
       // entrega jpeg) e jpeg progressivo (o SDL_image do emcc decodifica).
       long tam = -1; unsigned char mag[4] = {0,0,0,0};
-      { FILE *g = fopen(caminho, "rb");
-        if (g) { fseek(g, 0, SEEK_END); tam = ftell(g); rewind(g);
-                 if (fread(mag, 1, 4, g) != 4) { }
-                 fclose(g); } }
+      { FILE *g = (fopen(caminho, "rb"));
+        if (g) { (fseek(g, 0, SEEK_END)); tam = (ftell(g)); rewind(g);
+                 if ((fread(mag, 1, 4, g)) != 4) { }
+                 (fclose(g)); } }
       { char lb[160];
       printf("[tex] decode falhou (%s) tam=%ld magica=%02x%02x%02x%02x: %.70s\n",
              IMG_GetError(), tam, mag[0], mag[1], mag[2], mag[3], urlLog(caminho, lb, sizeof lb)); }
@@ -4098,8 +4100,8 @@ static int threadDecode(void *arg) {
           if (noCache(caminho)) {
 #ifdef __EMSCRIPTEN__
             long tamAnt = 0;
-            FILE *g = fopen(caminho, "rb");
-            if (g) { fseek(g, 0, SEEK_END); tamAnt = ftell(g); fclose(g); }
+            FILE *g = (fopen(caminho, "rb"));
+            if (g) { (fseek(g, 0, SEEK_END)); tamAnt = (ftell(g)); (fclose(g)); }
             if (remove(caminho) == 0) {
               cacheDiscoBytes -= tamAnt;
               if (cacheDiscoBytes < 0) cacheDiscoBytes = 0;
@@ -4112,7 +4114,7 @@ static int threadDecode(void *arg) {
         } else {
           printf("[tex] e um GIF: fica no disco para gif.c, sem baixar de novo\n");
         }
-        fflush(stdout); }
+        (fflush(stdout)); }
     }
   }
 }
@@ -4135,13 +4137,13 @@ static long memTotalMB(void) {
   });
   return (long)(gb * 1024.0 + 0.5);
 #else
-  FILE *f = fopen("/proc/meminfo", "r");
+  FILE *f = (fopen("/proc/meminfo", "r"));
   char linha[128];
   long kb = 0;
   if (!f) return 0;
   while (fgets(linha, sizeof linha, f))
     if (sscanf(linha, "MemTotal: %ld kB", &kb) == 1) break;
-  fclose(f);
+  (fclose(f));
   return kb / 1024;
 #endif
 }
@@ -4244,7 +4246,7 @@ static int orcamentoMB(void) {
     if (mb > cap) mb = cap; }
 #endif
   printf("[tex] orcamento de texturas: %d MB (%s; MemTotal=%ld MB)\n", mb, porque, mem);
-  fflush(stdout);
+  (fflush(stdout));
   orcMB = mb; orcMemTotal = mem; orcAuto = mb;
   return mb;
 }
@@ -4275,7 +4277,7 @@ void tex_definir_orcamento_mb(int mb) {
     if (mb > teto)
       printf("[tex] teto de %d MB pedido em Ajustes; esta TV suporta %d MB (RAM %ld MB)\n", mb, teto, orcMemTotal);
   }
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   { float e = escalaOrc();
     orcamento = (long)(aplicado * e * e) * 1024L * 1024L; }
   // Slots so CRESCEM ao vivo: encolher com itens alem do novo nMax deixaria
@@ -4285,7 +4287,7 @@ void tex_definir_orcamento_mb(int mb) {
   orcMB = aplicado; orcFixo = mb > 0 ? 3 : (orcFixo == 3 ? 0 : orcFixo);
   SDL_UnlockMutex(mtx);
   printf("[tex] orcamento de texturas: %d MB (%s)\n", aplicado, mb > 0 ? "escolhido em Ajustes" : "automatico de novo");
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 // O AUTOMATICO PASSA A SER O PERFIL APROVADO pelo diagnostico. Nao e o mesmo
@@ -4311,7 +4313,7 @@ int tex_orcamento_auto_mb(void) { return orcAuto; }
 
 void tex_definir_fios_rede(int n) {
   if (!mtx) return;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   if (n < 1) n = 1;
   if (n > NV_TEX_FIOS_REDE) n = NV_TEX_FIOS_REDE;
   fiosRedeAtivos = n;
@@ -4319,7 +4321,7 @@ void tex_definir_fios_rede(int n) {
   SDL_CondBroadcast(cond);
   SDL_UnlockMutex(mtx);
   printf("[tex] fios de rede ativos: %d de %d\n", n, fiosRedeCriados);
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 int tex_fios_rede(void) {
@@ -4332,7 +4334,7 @@ void tex_definir_teto_heroi(int larg) {
   if (larg > 1920) larg = 1920;
   tetoHeroiPerfil = larg >= 640 ? larg : 0;
   printf("[tex] teto do heroi: %d px (perfil %d)\n", tetoDoHeroi(), tetoHeroiPerfil);
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 int tex_teto_heroi(void) { return tetoDoHeroi(); }
@@ -4350,7 +4352,7 @@ int tex_esquecer(const char *caminho) {
       !itens[i].naFilaDec) {
     if (itens[i].tex) {
       gfx_tex_esquecer(itens[i].tex);
-      glDeleteTextures(1, &itens[i].tex);
+      (glDeleteTextures(1, &itens[i].tex));
       bytesUsados -= bytesTextura(&itens[i]);
       if (bytesUsados < 0) bytesUsados = 0;
     }
@@ -4375,7 +4377,7 @@ void tex_threads_info(int *usadas, int *disponiveis) {
   int u = 0;
   int i;
   if (mtx) {
-    SDL_LockMutex(mtx);
+    (SDL_LockMutex(mtx));
     for (i = 0; i < NV_TEX_FIOS; i++) if (thrs[i]) u++;
     for (i = 0; i < NV_TEX_FIOS_REDE && i < fiosRedeAtivos; i++) if (thrsRede[i]) u++;
     SDL_UnlockMutex(mtx);
@@ -4405,7 +4407,7 @@ static void amostrar(void) {
 int tex_historico(long *saida, int max) {
   int n, i, ini;
   if (!mtx) return 0;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   n = histN < max ? histN : max;
   ini = (histFim - n + NV_TEX_HIST) % NV_TEX_HIST;
   for (i = 0; i < n; i++) saida[i] = hist[(ini + i) % NV_TEX_HIST];
@@ -4458,7 +4460,7 @@ int tex_iniciar(int max_itens) {
   { float e = escalaOrc();
     orcamento = (long)(mb * e * e) * 1024L * 1024L; }
 #ifndef __EMSCRIPTEN__
-  pthread_mutex_lock(&vidaMtx);
+  (pthread_mutex_lock(&vidaMtx));
 #endif
   bytesUsados = 0;
   memset(itens, 0, sizeof itens);
@@ -4499,7 +4501,7 @@ int tex_iniciar(int max_itens) {
 
 void tex_encerrar(void) {
   if (!mtx) return;
-  SDL_LockMutex(mtx); rodando = 0;
+  (SDL_LockMutex(mtx)); rodando = 0;
   SDL_CondBroadcast(cond); SDL_CondBroadcast(condDec);
   SDL_CondBroadcast(condLivre);
   SDL_UnlockMutex(mtx);
@@ -4514,12 +4516,12 @@ void tex_encerrar(void) {
 #ifndef __EMSCRIPTEN__
   // Nenhum mutex SDL esta tomado aqui: o callback em curso pode termina-lo,
   // e os seguintes so veem mtx NULL depois deste encerramento completo.
-  pthread_mutex_lock(&vidaMtx);
+  (pthread_mutex_lock(&vidaMtx));
 #endif
-  if (uplTex) glDeleteTextures(1, &uplTex);
+  if (uplTex) (glDeleteTextures(1, &uplTex));
   uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
   for (int i = 0; i < nMax; i++) {
-    if (itens[i].tex) glDeleteTextures(1, &itens[i].tex);
+    if (itens[i].tex) (glDeleteTextures(1, &itens[i].tex));
     if (itens[i].sup) liberarSup(itens[i].sup);
     soltarBruto(&itens[i]);
   }
@@ -4577,6 +4579,7 @@ int tex_disco_direto = 0;
 // garantirLocal do decode, que baixa como antes. Fila de decode cheia ou
 // indice ainda nao montado: fila de rede, como sempre foi.
 static int discoDireto(int idx) {
+  ((void)0);
 #ifndef __EMSCRIPTEN__
   char certo[NV_TEX_URL_MAX], dst[600];
   int usar;
@@ -4623,7 +4626,7 @@ static const char *artePacoteOuRemota(const char *caminho, char *buf, size_t tam
     if (!arteVistaE[j]) { slot = j; break; }
   }
   if (!estado) {
-    estado = access(caminho, R_OK) == 0 ? 1 : 2;
+    estado = (access(caminho, R_OK)) == 0 ? 1 : 2;
     if (slot >= 0) { arteVistaH[slot] = h; arteVistaE[slot] = (unsigned char)estado; }
     if (estado == 2 && arteFaltas < 64) {
       // Uma linha por arquivo (a tabela lembra): e o que diz no log quais
@@ -4631,7 +4634,7 @@ static const char *artePacoteOuRemota(const char *caminho, char *buf, size_t tam
       arteFaltas++;
       printf("[arte] falta no pacote (%d): %s -> tag v%s\n", arteFaltas,
              strstr(caminho, ARTE_RAIZ_PACOTE) + strlen(ARTE_RAIZ_PACOTE), NV_VERSAO);
-      fflush(stdout);
+      (fflush(stdout));
     }
   }
   if (estado != 2) return caminho;
@@ -4641,6 +4644,7 @@ static const char *artePacoteOuRemota(const char *caminho, char *buf, size_t tam
 
 static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
                                int passageiro) {
+  ((void)0);
 #ifdef NV_TIZEN3_LITE
   if (limite > NV_TEX_HERO_LARG_MAX) limite = NV_TEX_HERO_LARG_MAX;
 #endif
@@ -4663,7 +4667,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
         p += snprintf(hex + p, sizeof hex - (size_t)p, "%02x ", b[k]);
       hex[p] = 0;
       printf("[tex] caminho recusado: nao e texto (%s)\n", hex);
-      fflush(stdout);
+      (fflush(stdout));
     }
     return 0;
   }
@@ -4750,13 +4754,13 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // furar a fila agora.
     if (urgente && itens[i].estado != PRONTO) {
       if (urgente > itens[i].urgente) {
-        printf("[tex-trace] pedido hash=%08lx role=%s limite=%d\n", h,
+        NV_RC_QUIET("[tex-trace] pedido hash=%08lx role=%s limite=%d\n", h,
                urgente > 1 ? "logo" : "hero", limite);
         // DEDUP: o pedido urgente pegou carona num item que ja estava a
         // caminho (aquecimento, pre-busca ou o cartaz da fileira) — nao e
         // download novo. `aquecido`=1: a variante ja e a do destaque.
         if (itens[i].estado == PENDENTE || itens[i].estado == DECODIFICADO)
-          printf("[tex-trace] dedup hash=%08lx role=%s estado=%s aquecido=%d\n", h,
+          NV_RC_QUIET("[tex-trace] dedup hash=%08lx role=%s estado=%s aquecido=%d\n", h,
                  urgente > 1 ? "logo" : "hero",
                  itens[i].estado == DECODIFICADO ? "decodificado"
                    : (itens[i].tex ? "promocao" : "em-voo"),
@@ -4895,7 +4899,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
           fila[filaFim] = novo; filaFim = prox;
           itens[novo].filaRedeEm = SDL_GetTicks();
           if (urgente)
-            printf("[tex-trace] pedido hash=%08lx role=%s limite=%d\n", h,
+            NV_RC_QUIET("[tex-trace] pedido hash=%08lx role=%s limite=%d\n", h,
                    urgente > 1 ? "logo" : "hero", limite);
           acordarRede();
         }
@@ -5003,7 +5007,7 @@ int tex_lookahead_pedir(const char *caminho, float largura) {
   if (!mtx || !caminho || !*caminho ||
       (pedidoQuadro &&
        quadroAtual - pedidoQuadro < (gradeMovendo ? 2u : 1u))) return 0;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   int i = acharIndice(caminho, hashCaminho(caminho));
   // A full slot table is not the same as memory pressure: completed artwork
   // outside the visible/resident rows can be recycled by the normal cold LRU.
@@ -5056,7 +5060,7 @@ int tex_lookahead_pedir(const char *caminho, float largura) {
   metPedidoLookahead = 0;
 #endif
   pedidoFora = foraAntes;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   i = acharIndice(caminho, hashCaminho(caminho));
   if (i >= 0) {
     pedidoQuadro = quadroAtual;
@@ -5145,18 +5149,27 @@ GLuint tex_obter_hero_quente(const char *caminho) {
 // comportamento de hoje. Nao vira laco de download: o item ja esta PRONTO e o
 // pedido abaixo so encosta no LRU.
 const char *tex_arquivo(const char *url) {
+  ((void)0);
   static char local[600];
-  FILE *f;
-  long n = 0;
   if (!url || !*url) return NULL;
   // Ja e arquivo: e o caso das pastas do pacote, cujo caminho vem do disco.
   if (strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) return url;
   if (!dirCache[0]) return NULL;
   nomeDeCache(url, local, sizeof local);
-  f = fopen(local, "rb");
-  if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fclose(f); }
-  // Mesmo piso de garantirLocal: abaixo disso e pagina de erro, nao arquivo.
-  if (n > 512) return local;
+  {
+    int known=cachearte_nativo_arquivo(local);
+    /* Startup or a busy index is pending, never a synchronous disk fallback
+     * or a missing-file signal. Existing decode/download workers fill it. */
+    if(known<0) {
+      /* Keep normal worker demand alive during startup/lock contention, but
+       * do not mistake an unknown index for an evicted GIF. */
+      pedidoArquivo=tetoDoHeroi();
+      tex_obter_limite(url,128,0,0);
+      pedidoArquivo=0;
+      return NULL;
+    }
+    if(known>0)return local;
+  }
   // O ARQUIVO SUMIU, MAS ERA GIF (#141): o "limite conhecido" da nota acima.
   // A poda (podarCacheDisco) apaga o arquivo e o item continua PRONTO com a
   // textura de um quadro — o pedido la embaixo so encostaria no LRU, e o
@@ -5179,7 +5192,7 @@ const char *tex_arquivo(const char *url) {
         itens[i].filaRedeEm = SDL_GetTicks();
         acordarRede();
         printf("[tex] GIF saiu do cache de disco (poda): pedindo o arquivo de novo, uma vez\n");
-        fflush(stdout);
+        (fflush(stdout));
       }
     }
     SDL_UnlockMutex(mtx);
@@ -5195,7 +5208,7 @@ const char *tex_arquivo(const char *url) {
 int tex_cores(const char *caminho, unsigned char out[16*16*4]) {
   int tem = 0;
   if (!mtx || !caminho) return 0;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   for (int i = 0; i < nMax; i++) if (!strcmp(itens[i].caminho, caminho) &&
       (itens[i].estado == PRONTO || itens[i].estado == DECODIFICADO)) {
     memcpy(out, itens[i].cores, sizeof itens[i].cores); tem = 1; break;
@@ -5218,6 +5231,7 @@ void tex_publicar_paleta(const char *caminho) {
 }
 
 int tex_magica(const char *caminho, unsigned char magica[4]) {
+  ((void)0);
   int tem = 0, i;
   unsigned long h;
   if (!caminho || !*caminho || !mtx) return 0;
@@ -5362,18 +5376,18 @@ static char uplPath[512];
 // A failed allocation/stripe/mipmap is not publishable. Keep the old artwork
 // on promotion; first uploads use the existing failure backoff.
 static int envioFalhou(int alvo, GLuint t, SDL_Surface *sup) {
-  GLenum erro = glGetError();
+  GLenum erro = (glGetError());
   if (erro == GL_NO_ERROR) return 0;
   printf("[tex] upload failed hash=%08lx GL=%#x; keeping previous artwork\n",
          hashCaminho(itens[alvo].caminho), (unsigned)erro);
-  while (glGetError() != GL_NO_ERROR) { }
+  while ((glGetError()) != GL_NO_ERROR) { }
   gfx_tex_esquecer(t);
   gfx_tex_esquecer(0);  // upload binds bypass gfx_rect, including failed uploads
-  glDeleteTextures(1, &t);
+  (glDeleteTextures(1, &t));
   if (uplIdx == alvo) {
     uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
   }
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   if (itens[alvo].sup == sup) itens[alvo].sup = NULL;
   if (itens[alvo].tex) desistir(alvo);
   else {
@@ -5436,7 +5450,7 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
   if (comMip && mipCpuAtivo() && !sup->userdata) comMip = 0;
   if (envioFalhou(alvo, t, sup)) return 0;
   Uint32 mipEm = SDL_GetTicks();
-  glBindTexture(GL_TEXTURE_2D, t);
+  (glBindTexture(GL_TEXTURE_2D, t));
   // Niveis montados na CPU (tex_piramide_cpu) ja subiram em tex_bombear: o
   // driver nao gera nada. Sem eles, o glGenerateMipmap de sempre.
   if (comMip && !sup->userdata) glGenerateMipmap(GL_TEXTURE_2D);
@@ -5444,11 +5458,11 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
   // amostra, e nesta GPU isso e o dobro do custo de textura em cada pixel de
   // cada card. A diferenca visual e um degrau na transicao entre niveis, que
   // so apareceria numa animacao de zoom continuo — que o app nao faz.
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                  comMip ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                  comMip ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);  // o bind do upload passou por fora do gfx_rect
   if (envioFalhou(alvo, t, sup)) return 0;
   Uint32 mipMs = SDL_GetTicks() - mipEm;
@@ -5458,11 +5472,11 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
   Uint32 warmMs = SDL_GetTicks() - warmEm;
   if (glMs >= NV_TEX_TRACE_UPLOAD_MS || mipMs >= NV_TEX_TRACE_UPLOAD_MS ||
       warmMs >= NV_TEX_TRACE_UPLOAD_MS)
-    printf("[tex-trace] upload-stages hash=%08lx pixels_ms=%u mip_ms=%u warm_ms=%u\n",
+    NV_RC_QUIET("[tex-trace] upload-stages hash=%08lx pixels_ms=%u mip_ms=%u warm_ms=%u\n",
            hashCaminho(uploadPath), (unsigned)glMs, (unsigned)mipMs, (unsigned)warmMs);
   glMs += SDL_GetTicks() - mipEm;
 
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
     // PROMOCAO VAZAVA. Quando a mesma arte e pedida com um teto maior (poster a
     // 288 e depois heroi a 1920), o item volta a PENDENTE e passa por aqui de
     // novo — e esta linha sobrescrevia `tex` sem apagar a textura antiga e
@@ -5475,7 +5489,7 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
     // uma fonte de "poster que some".
   if (itens[alvo].tex) {
     gfx_tex_esquecer(itens[alvo].tex);
-    glDeleteTextures(1, &itens[alvo].tex);
+    (glDeleteTextures(1, &itens[alvo].tex));
     bytesUsados -= bytesTextura(&itens[alvo]);
     if (bytesUsados < 0) bytesUsados = 0;
   }
@@ -5502,7 +5516,7 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
     Uint32 uploadMs = SDL_GetTicks() - uploadEm;
     liberarSup(sup);
     if (logoPedido || uploadMs >= NV_TEX_TRACE_UPLOAD_MS || glMs >= NV_TEX_TRACE_UPLOAD_MS)
-      printf("[tex-trace] upload-total hash=%08lx total_ms=%u gl_ms=%u bytes=%ld mip=%d queue=%u\n",
+      NV_RC_QUIET("[tex-trace] upload-total hash=%08lx total_ms=%u gl_ms=%u bytes=%ld mip=%d queue=%u\n",
              hashCaminho(uploadPath), (unsigned)uploadMs, (unsigned)glMs,
              uploadBytes, comMip, (unsigned)filaWait); }
   return 1;
@@ -5518,7 +5532,7 @@ static void medirEnvio(int classe, Uint64 inicio) {
 }
 
 static void uplAbortar(void) {
-  if (uplTex) glDeleteTextures(1, &uplTex);
+  if (uplTex) (glDeleteTextures(1, &uplTex));
   uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
 }
 
@@ -5540,7 +5554,7 @@ int tex_bombear(int max_por_quadro) {
       logado = 1;
       printf("[tex] mip=%s GL_RENDERER=%s GL_VERSION=%s\n",
              mipCpuAtivo() ? "cpu" : "gpu", r ? r : "?", v ? v : "?");
-      fflush(stdout);
+      (fflush(stdout));
     } }
   Uint64 inicio = SDL_GetPerformanceCounter();
   double freq = (double)SDL_GetPerformanceFrequency();
@@ -5566,12 +5580,12 @@ int tex_bombear(int max_por_quadro) {
         Uint32 em = SDL_GetTicks();
         if (linhas < 16) linhas = 16;
         // Attribute errors to this upload, not the preceding render frame.
-        while (glGetError() != GL_NO_ERROR) { }
-        glBindTexture(GL_TEXTURE_2D, uplTex);
+        while ((glGetError()) != GL_NO_ERROR) { }
+        (glBindTexture(GL_TEXTURE_2D, uplTex));
         if (uplY < sup->h) {
           if (uplY + linhas > sup->h) linhas = sup->h - uplY;
-          glTexSubImage2D(GL_TEXTURE_2D, 0, 0, uplY, sup->w, linhas, GL_RGBA, GL_UNSIGNED_BYTE,
-                          (const unsigned char *)sup->pixels + (size_t)uplY * sup->pitch);
+          (glTexSubImage2D(GL_TEXTURE_2D, 0, 0, uplY, sup->w, linhas, GL_RGBA, GL_UNSIGNED_BYTE,
+                          (const unsigned char *)sup->pixels + (size_t)uplY * sup->pitch));
           tex_upl_bytes += (long)sup->w * linhas * 4;
           uplY += linhas;
         } else {
@@ -5588,7 +5602,7 @@ int tex_bombear(int max_por_quadro) {
         if (sup->userdata && !uplNiveis) { uplNiveis = 1; medirEnvio(2, passoEm); break; }
         // Ultima faixa: a textura esta inteira, publica.
         { GLuint t = uplTex;
-          SDL_LockMutex(mtx);
+          (SDL_LockMutex(mtx));
           itens[alvo].sup = NULL;
           SDL_UnlockMutex(mtx);
           uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
@@ -5663,18 +5677,18 @@ int tex_bombear(int max_por_quadro) {
     if (filaEm) {
       filaWait = SDL_GetTicks() - filaEm;
       if (filaWait >= NV_TEX_TRACE_MS)
-        printf("[tex-trace] fila-upload hash=%08lx wait=%u\n",
+        NV_RC_QUIET("[tex-trace] fila-upload hash=%08lx wait=%u\n",
                hashCaminho(uploadPath), (unsigned)filaWait);
     }
 
     Uint64 passoEm = SDL_GetPerformanceCounter();
     Uint32 uploadEm = SDL_GetTicks();
-    while (glGetError() != GL_NO_ERROR) { }
-    GLuint t = 0; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
+    while ((glGetError()) != GL_NO_ERROR) { }
+    GLuint t = 0; (glGenTextures(1, &t)); (glBindTexture(GL_TEXTURE_2D, t));
     if ((long)sup->w * sup->h * 4 > NV_TEX_FAIXA_BYTES) {
       // So reserva; as faixas vem no passo 1 (deste quadro, se sobrar
       // orcamento, ou dos seguintes).
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+      (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL));
       gfx_tex_esquecer(0);
       if (envioFalhou(alvo, t, sup)) { trabalhou = 1; break; }
       uplIdx = alvo; uplTex = t; uplSup = sup; uplY = 0; uplNiveis = 0;
@@ -5686,7 +5700,7 @@ int tex_bombear(int max_por_quadro) {
     }
     tex_upl_n++;
     tex_upl_bytes += (long)sup->w * sup->h * 4;
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
+    (glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels));
     if (sup->userdata) tex_upl_bytes += subirNiveis(sup);
     trabalhou = 1;
     subiu += publicarEnvio(alvo, t, sup, uploadEm, SDL_GetTicks() - uploadEm, filaWait, uploadPath);
@@ -5700,7 +5714,7 @@ int tex_bombear(int max_por_quadro) {
 void tex_estatisticas(int *nItens, int *nPend, long *bytes,
                       int *nQuentes, long *bytesQuentes) {
   int a=0, p=0, q=0; long b=0, bq=0;
-  SDL_LockMutex(mtx);
+  (SDL_LockMutex(mtx));
   for (int i = 0; i < nMax; i++) {
     if (itens[i].tex) {
       long t = bytesTextura(&itens[i]);

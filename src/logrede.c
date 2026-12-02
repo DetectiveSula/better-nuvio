@@ -1,3 +1,4 @@
+// NV_TPK40: recompile this TU so debug HTTP routes are absent in legacy.
 // Ver logrede.h para o porque e as regras.
 #include "logrede.h"
 #include <ctype.h>
@@ -243,6 +244,8 @@ static void responderTexto(int c, int codigo, const char *tipo, const char *extr
   if (enviarTudo(c, cab, (size_t)k) == 0 && n) enviarTudo(c, corpo, n);
 }
 
+#include "debug_update_http.inc"
+
 static const char PAGINA[] =
 "<!doctype html><html lang=en><head><meta charset=utf-8>"
 "<meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -371,6 +374,7 @@ static void atender(int c) {
     if (strstr(cab, "\r\n\r\n")) break;
   }
   cab[k] = 0;
+  if(sscanf(cab,"%7s %255s",metodo,caminho)==2 && debug_update_http(c,metodo,caminho,cab,k))return;
   if (sscanf(cab, "%7s %255s", metodo, caminho) != 2 || strcmp(metodo, "GET")) {
     responderTexto(c, 400, "text/plain", NULL, "", 0);
     return;

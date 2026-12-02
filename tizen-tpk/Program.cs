@@ -203,6 +203,10 @@ namespace NuvioTpk
         Voz voz;
 #endif
         static bool soCarregada;
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+        DebugUpdates debugUpdates;
+        NuiTimer debugUpdateTimer;
+#endif
 
         protected override void OnCreate()
         {
@@ -262,7 +266,18 @@ namespace NuvioTpk
             bool carregou = false;
             try
             {
+#if NV_DEBUG_UPDATE_HOST
+                string staged = null;
+#if NV_API11
+                debugUpdates=new DebugUpdates(dados,DebugUpdates.EmbeddedKey(),
+                    bytes=>NvCarga.MemfdDlopen(bytes,out string reason),
+                    handle=>NvCarga.RotearDllImport(typeof(Program).Assembly,handle,out string reason));
+                carregou=debugUpdates.LoadSelected();
+#endif
+                Etapa("note release-candidate debug-update-channel=1 diagnostics=0");
+#else
                 string staged = NvCarga.DecidirStaged(dados, NvCarga.VersaoEmpacotada(DirectoryInfo.Resource), out string _);
+#endif
                 if (staged != null && !NvCarga.PodeRotear())
                     Etapa("note staged lib skipped: runtime cannot route DllImport");
                 else if (staged != null)
@@ -274,7 +289,13 @@ namespace NuvioTpk
                     else { Etapa("note staged lib loaded but DllImport routing failed (" + falhaRota + "), using the bundled one"); NvCarga.ApagarStaged(dados); }
                 }
             }
-            catch { try { NvCarga.ApagarStaged(dados); } catch { } carregou = false; }
+            catch {
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+                throw; // boot journal recovers on the next launch; avoid mixed cores
+#else
+                try { NvCarga.ApagarStaged(dados); } catch { } carregou=false;
+#endif
+            }
 
             if (!carregou)
             {
@@ -289,6 +310,11 @@ namespace NuvioTpk
             }
             soCarregada = true;
             Etapa("ok dlopen-so");
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+            debugUpdateTimer=new NuiTimer(500);
+            debugUpdateTimer.Tick+=(sender,args)=>{debugUpdates?.Tick();if(debugUpdates!=null&&debugUpdates.RestartRequested){Sair("approved debug restart");return false;}return true;};
+            debugUpdateTimer.Start();
+#endif
 
             Etapa("begin video-init");
             try
@@ -995,6 +1021,9 @@ namespace NuvioTpk
             }
             if (r > 0)
             {
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+                debugUpdates?.Frame();
+#endif
                 int n = Interlocked.Increment(ref trocados);
                 if (n == 1) { Etapa("ok first-frame" + Contagem()); Etapa("begin first-key"); Etapa("begin steady-frames"); }
                 else if (n == 30) Etapa("ok steady-frames" + Contagem());
@@ -1010,6 +1039,9 @@ namespace NuvioTpk
 
         protected override void OnPause()
         {
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+            debugUpdates?.Pause(true);
+#endif
             bool recuperar = RecuperaPausaInicial();
             pausado = true;
             if (!jaPausou) { jaPausou = true; Janela("primeira pausa (canario 8: video no gl, gl opaco, sem prime, sobe no appcontrol; ela ainda vem?)"); }
@@ -1048,6 +1080,9 @@ namespace NuvioTpk
 
         protected override void OnResume()
         {
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+            debugUpdates?.Pause(false);
+#endif
             pausado = false;
             Etapa("note resume" + Contagem() + " mainVisible=" + principalVisivel + (JanelaUnica ? " (glview)" : " glVisible=" + glVisivel));
             base.OnResume();
@@ -1055,6 +1090,9 @@ namespace NuvioTpk
 
         protected override void OnTerminate()
         {
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+            debugUpdates?.CleanExit();
+#endif
             Etapa("note terminate" + Contagem());
             if (JANELA_SAIDA_LIMPA) { SoltaTudo("terminate"); ArmaSaidaForcada("terminate"); }
             else video?.Parar();
@@ -1104,6 +1142,9 @@ namespace NuvioTpk
         // telas de erro). Sem JANELA_SAIDA_LIMPA e o Parar()+Exit() de antes.
         void Sair(string porque)
         {
+#if NV_DEBUG_UPDATE_HOST && NV_API11
+            debugUpdates?.CleanExit();
+#endif
             if (saindo) return;
             saindo = true;
             Etapa("note exit begin (" + porque + ")" + Contagem());

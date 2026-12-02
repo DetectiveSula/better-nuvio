@@ -318,6 +318,12 @@ static int betterPasso(void){
  JBT("ler");
  /* Failed local journalling takes priority over an older remote projection. */
  for(size_t i=0;i<JB_N;i++)if(!jbEqual(actual[i],c->observed[i]))return 0;
+#ifdef NV_TPK
+ /* Observe local edits every frame, but project the account only when the
+  * existing 250 ms apply interval is due. Previously bna_view scanned all
+  * bindings before discovering that this frame could not apply anything. */
+ if(jbNextApply&&(Sint32)(SDL_GetTicks()-jbNextApply)<0)return 0;
+#endif
  if(!bna_view(c->account,keys,JB_N,remote,known,1))return 0;
  JBT("conta");
  /* The original bindings (including Home layout) used the saved local value
@@ -416,6 +422,14 @@ void ajustes_better_editor_ready(void){
 }
 void ajustes_better_editor_observar(void){
  if(jbApplying||ajBetterFonteTransaction||!edPerfil||edPerfil!=jbEditorProfile||strcmp(jbEditorOwner,sessao_usuario()))return;
+#ifdef NV_TPK
+ /* A stationary editor needs no disk checkpoint. Do not rebuild definitions,
+  * read its anchor twice and fsync it once per rendered frame. Failed edits
+  * still retry: jbEditorObserved advances only after bna_stage succeeds. */
+ {BnValue current[JB_N];int changed=0;if(!jbRead(current))return;
+  for(size_t i=0;i<JB_N;i++)if(!jbEqual(current[i],jbEditorObserved[i])){changed=1;break;}
+  if(!changed)return;}
+#endif
  BnDef *defs=calloc(JB_DEFS_TOTAL,sizeof *defs);BnValue actual[JB_N],changes[JB_N];const char *keys[JB_N];size_t n=0;
  if(defs&&jbRead(actual)&&jbDefs(valor,1,defs)){
   for(size_t i=0;i<JB_N;i++){defs[i].initial=jbEditorObserved[i];if(!jbEqual(actual[i],jbEditorObserved[i])){keys[n]=jbMap[i].key;changes[n++]=actual[i];}}

@@ -169,3 +169,6 @@ void gif_parar(void);
 int gif_recusou(const char *caminho);
 
 #endif
+
+/* Debug-only async readiness; -2 means use the unchanged synchronous path. */
+int gif_preparar(const char *,int,unsigned char magic[4]);

@@ -6559,6 +6559,34 @@ static int perfilGravarVetor(int perfil, const int *v) {
   return betterOk;
 }
 
+#ifdef NV_TPK
+// Family Watching reads the other profiles' sharing flags on the UI thread.
+// Each saved line used to search every option (and recompute its scope).
+// The key/scope table is immutable: build once, then use binary lookup. Keep
+// duplicate keys in option order, matching the original first-match rule.
+static pthread_once_t perfilIndiceOnce = PTHREAD_ONCE_INIT;
+static int perfilIndice[AJ_N], perfilIndiceN;
+static int perfilIndiceCmp(const void *a, const void *b) {
+  int x = *(const int *)a, y = *(const int *)b;
+  int c = strcmp(CHAVE[x], CHAVE[y]);
+  return c ? c : (x > y) - (x < y);
+}
+static void perfilIndiceCriar(void) {
+  for (int i = 0; i < AJ_N; i++) if (dePerfil(i)) perfilIndice[perfilIndiceN++] = i;
+  qsort(perfilIndice, (size_t)perfilIndiceN, sizeof *perfilIndice, perfilIndiceCmp);
+}
+static int perfilIndiceBuscar(const char *key) {
+  pthread_once(&perfilIndiceOnce, perfilIndiceCriar);
+  int lo = 0, hi = perfilIndiceN;
+  while (lo < hi) {
+    int mid = lo + (hi - lo) / 2;
+    if (strcmp(CHAVE[perfilIndice[mid]], key) < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < perfilIndiceN && !strcmp(CHAVE[perfilIndice[lo]], key) ? perfilIndice[lo] : -1;
+}
+#endif
+
 // Le a copia do perfil: tem[i] = 1 para cada chave dePerfil presente e v[i] o
 // valor (limitado). Devolve 0 quando nao ha arquivo.
 static int perfilLerVetor(int perfil, int *v, char *tem) {
@@ -6576,6 +6604,16 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
     if (sscanf(l, "%63s %d", chave, &x) == 2 && !strcmp(chave, "focusedPosterBackdropTrailerEnabled"))
       focoAntigo = x;
     else if (sscanf(l, "%63s %d", chave, &x) == 2)
+#ifdef NV_TPK
+      {
+        i = perfilIndiceBuscar(chave);
+        if (i >= 0) {
+          if (i == AJ_COLECAO_EXIBICAO && (x < VT_LAY_AUTO || x >= VT_LAY_N)) x = VT_LAY_AUTO;
+          v[i] = limita(i, x);
+          tem[i] = 1;
+        }
+      }
+#else
       for (i = 0; i < AJ_N; i++) {
         if (!dePerfil(i) || strcmp(CHAVE[i], chave)) continue;
         if (i == AJ_COLECAO_EXIBICAO && (x < VT_LAY_AUTO || x >= VT_LAY_N)) x = VT_LAY_AUTO;
@@ -6583,6 +6621,7 @@ static int perfilLerVetor(int perfil, int *v, char *tem) {
         tem[i] = 1;
         break;
       }
+#endif
     l = fim ? fim + 1 : NULL;
   }
   if (!tem[AJ_FOCO_TRAILER] && focoAntigo >= 0) {

@@ -480,6 +480,10 @@ float gfx_px_por_unidade(void);   // pixels do alvo da tela por unidade de layou
 typedef struct { GLuint fbo, tex; int w, h; } GfxMini;
 int  gfx_mini_alvo(GfxMini *m, int w, int h);   // cria ou recria; 0 = sem FBO
 void gfx_mini_comecar(GfxMini *m, float x0, float y0, float esc);
+/* Only if the first operation is an unconditional full-target opaque clear. */
+void gfx_mini_comecar_opaco(GfxMini *m, float x0, float y0, float esc);
+/* Conservative reuse guard: default SDR state, no transforms/nested targets. */
+int gfx_composicao_estavel(void);
 void gfx_mini_terminar(void);
 int  gfx_mini_ativo(void);
 void gfx_mini_desenhar(const GfxMini *m, GfxRect r, float raioPx, float a);

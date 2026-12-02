@@ -1,3 +1,4 @@
+// NV_TPK40: diagnostics compile to no-ops; force legacy TU isolation.
 #include "imdbnota.h"
 // Home nativa compatível com a interface moderna do Nuvio 1.0.1 legacy:
 // hero no topo, rail fixa à esquerda e fileiras horizontais de posters. A
@@ -718,7 +719,7 @@ static void heroTrailerMarcarTocou(const char *imdb) {
   if (!imdb || !imdb[0] || heroTrailerJaTocou(imdb) || heroTrailerMemoriaFalhou) return;
   if (heroTrailerTocouN == heroTrailerTocouCap) {
     cap = heroTrailerTocouCap ? heroTrailerTocouCap * 2 : 32;
-    novo = realloc(heroTrailerTocou, cap * sizeof *novo);
+    novo = (realloc(heroTrailerTocou, cap * sizeof *novo));
     if (!novo) { heroTrailerMemoriaFalhou = 1; return; }
     heroTrailerTocou = novo;
     heroTrailerTocouCap = cap;
@@ -3783,7 +3784,7 @@ static void heroAquecerVizinhos(Uint32 agora) {
     (void)tex_obter_hero_quente(arte);
     printf("[hero] pre-busca vizinho %s hash=%08lx\n", d < 0 ? "anterior" : "proximo",
            tex_hash_public(arte));
-    fflush(stdout);
+    (fflush(stdout));
   }
 }
 
@@ -4057,7 +4058,7 @@ static void home_atualizar_(float dt, Uint32 agora) {
                  "segurando=%d tocando=%d focoHero=%d ocio=%d lista=%d\n",
                  alvo, heroDesejado, heroAutoDesligado, seg, tocando, focoHero,
                  (int)(agora - heroUltTecla), heroNLista());
-          fflush(stdout);
+          (fflush(stdout));
         }
       }
     }
@@ -4375,6 +4376,7 @@ static void dinArteColecao(float dt) {
   }
 }
 static void desenhaFundoDin(Uint32 agora) {
+  ((void)0);
   float dt = dinPasso(agora, dinArteDaCor());
   // A flat background needs no gradient shader; gfx_cor clears opaque full screens.
   if (dinQueda == 1.0f)
@@ -5150,6 +5152,7 @@ static void desenhaPalcoArte(void) {
   desenhaPalcoItem(&palcoItens[0], palcoFundoAlpha * palcoItemA);
 }
 static void desenhaHero(Uint32 agora, float saida) {
+  ((void)0);
   (void)agora;
   const int motionReduzido = ajustes_animacoes_reduzidas();
   float aArte = 1.0f;
@@ -5459,7 +5462,7 @@ static void desenhaHero(Uint32 agora, float saida) {
       heroPreLogado = heroPreItem;
       printf("[hero] pre-busca do proximo hash=%08lx (%d ms antes da troca)\n",
              tex_hash_public(arteP), NV_HERO_PRE_MS);
-      fflush(stdout);
+      (fflush(stdout));
     }
   }
   if (heroDesejado >= 0 && heroDesejado != heroAtual && heroDesliza >= 1.0f) {
@@ -5475,7 +5478,7 @@ static void desenhaHero(Uint32 agora, float saida) {
       printf("[hero] pre-busca %s hash=%08lx logo=%s\n",
              artePronta ? "acertou" : "nao chegou a tempo", tex_hash_public(arteD),
              !uL ? "sem" : tex_obter_logo_larg_qualquer(uL, heroLogoMaxW(lay, cheio)) ? "pronto" : "a caminho");
-      fflush(stdout);
+      (fflush(stdout));
       heroPreLogado = -1;
     }
     // ...OU A ESPERA ESTOUROU. Ver NV_HERO_ESPERA_MS em layout.h: passar do
@@ -5505,7 +5508,7 @@ static void desenhaHero(Uint32 agora, float saida) {
       if (esperou > 10000u) {
         printf("[hero] amostra de %u ms descartada (app parado, nao espera)\n",
                esperou);
-        fflush(stdout);
+        (fflush(stdout));
       } else {
         heroEsperaN++;
         heroEsperaSoma += esperou;
@@ -5517,7 +5520,7 @@ static void desenhaHero(Uint32 agora, float saida) {
                heroEsperaN, (unsigned)(heroEsperaSoma / (unsigned)heroEsperaN),
                heroEsperaPior, heroEsperaEstouros);
       }
-      fflush(stdout);
+      (fflush(stdout));
       // O NUMERO ACIMA NAO MEDE A DEMORA, MEDE O NOSSO PRAZO.
       //
       // A espera e interrompida em NV_HERO_ESPERA_MS (400), entao ela NUNCA
@@ -5605,7 +5608,7 @@ static void desenhaHero(Uint32 agora, float saida) {
       printf("[hero] arte atrasada chegou em %u ms (prazo e %d) hash=%08lx\n",
              (unsigned)(SDL_GetTicks() - heroTardeEm), NV_HERO_ESPERA_MS,
              tex_hash_public(arteA));
-      fflush(stdout);
+      (fflush(stdout));
       heroTardeItem = -1;
     }
   }
@@ -5861,6 +5864,7 @@ static void desenhaHero(Uint32 agora, float saida) {
 // desfocada dela continuava no fundo, dando a impressao de que a imagem nunca
 // tinha subido. Fundo neutro nao compete com nada.
 static void desenhaFundo(Uint32 agora) {
+  ((void)0);
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   // So a Dinamica pinta fundo (o vidro fosco); Moderna e Padrao ficam com o
   // clear, como sempre.
@@ -5927,6 +5931,7 @@ static void desenhaRedonda(const CatItem *ci, GLuint t, const char *caminho,
                            float px, float py, float d, float f);
 
 static void desenhaAtalhos(int r, float y) {
+  ((void)0);
   float w = larguraFil(r), h = alturaFil(r);
   const int redonda = fileiras[r].estiloCol == FILEIRA_REDONDA;
   static int ultimo=-1;static Uint32 desde;
@@ -6022,10 +6027,15 @@ static void desenhaAtalhos(int r, float y) {
         } else {
           // gif_animado LE O ARQUIVO INTEIRO. Uma vez por cartaz, e nao por quadro.
           if(gcFoco.anima<0) {
-            gcFoco.anima=gif_animado(arq);
-            gcFoco.motivoArq=gifcol_motivo_arquivo(arq,gcFoco.anima,gcFoco.magicaArq);
+            int ready=gif_preparar(arq,480,gcFoco.magicaArq);
+            if(ready!=-1){
+              gcFoco.anima=ready==-2?gif_animado(arq):ready;
+              gcFoco.motivoArq=ready==-2?gifcol_motivo_arquivo(arq,gcFoco.anima,gcFoco.magicaArq):
+                gcFoco.anima?GC_ANIMA:!memcmp(gcFoco.magicaArq,"GIF8",4)?GC_UM_QUADRO:GC_FORMATO;
+            }
           }
-          if(gcFoco.anima<=0) { motivo=gcFoco.motivoArq; memcpy(mag,gcFoco.magicaArq,4); temMag=1; }
+          if(gcFoco.anima<0) motivo=GC_ARQ_AINDA;
+          else if(gcFoco.anima==0) { motivo=gcFoco.motivoArq; memcpy(mag,gcFoco.magicaArq,4); temMag=1; }
           else if(now-gcFoco.desde>350) {
             // A CADA DESENHO, sem passo de 67 ms (1.4.7): o relogio e de gif.c,
             // que so sobe as linhas que mudaram quando o quadro do GIF vence. O
@@ -6176,7 +6186,7 @@ static void heroTrailerGateLog(int motivo, int enabled) {
     heroTrailerTopoAnterior = porque;
     if (porque) printf("[home-trailer] autoplay gate=%s (%s)\n", nomes[motivo], porque);
     else printf("[home-trailer] autoplay gate=%s\n", nomes[motivo]);
-    fflush(stdout);
+    (fflush(stdout));
   }
 }
 // Raw ligado, efetivo fora: o log acima nao imprime nada (enabled=0) e a tela
@@ -6188,7 +6198,7 @@ static void heroTrailerVetoLog(void) {
   vetoLogado = v;
   printf("[home-trailer] autoplay off: setting on but vetoed (%s)\n",
          v == 2 ? "low-gpu" : "safe-mode");
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 // Next hero source after `qual` fails. Samsung: the hero only opens YouTube
@@ -6275,7 +6285,7 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
       if (!suporteLogado && enabled) {
         suporteLogado = 1;
         printf("[home-trailer] unsupported: %s\n", porque);
-        fflush(stdout);
+        (fflush(stdout));
       } }
     return;
   }
@@ -6332,7 +6342,7 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
       printf("[trailer] hero: saiu de cena, fecha o trailer %s (estado %d, +%u ms)\n",
              trailer_tocando() ? "tocando" : "sem playing", trailer_estado(),
              heroTrailerDesde ? (unsigned)(agora - heroTrailerDesde) : 0u);
-      fflush(stdout);
+      (fflush(stdout));
       trailer_fechar();
     }
     heroTrailerItem = -1; heroTrailerDesde = 0; heroTrailerTentado = 0;
@@ -6354,7 +6364,7 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
       printf("[trailer] hero: troca de titulo fecha o trailer %s (estado %d, +%u ms)\n",
              trailer_tocando() ? "tocando" : "sem playing", trailer_estado(),
              heroTrailerDesde ? (unsigned)(agora - heroTrailerDesde) : 0u);
-      fflush(stdout);
+      (fflush(stdout));
       trailer_fechar();
     }
     heroTrailerItem = itemAtual; heroTrailerDesde = agora; heroTrailerTentado = 0;
@@ -6397,7 +6407,7 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
              trailer_estado(),
              heroTrailerDepois(heroTrailerQual)
                ? "tenta a proxima fonte" : "desiste");
-      fflush(stdout);
+      (fflush(stdout));
       trailer_fechar();
       heroTrailerFonteFalhou();
     }
@@ -6410,7 +6420,7 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
     printf("[home-trailer] source failed source=%s action=%s\n",trailerfonte_nome(heroTrailerQual),
            heroTrailerDepois(heroTrailerQual)
              ? "try_next_source" : "keep_art");
-    fflush(stdout);
+    (fflush(stdout));
     heroTrailerFonteFalhou();
   }
   decorrido = agora - heroTrailerDesde;
@@ -6508,7 +6518,7 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
       printf("[trailer] hero: sem fonte em %u ms (ajuste %d, apple %s), fica a arte\n", decorrido,
              trailerfonte_ajuste(),
              heroTrailerAppleFalhou ? "falhou" : trailerapple_respondeu(ci->imdb) ? "sem trailer" : "sem resposta");
-      fflush(stdout);
+      (fflush(stdout));
       heroTrailerTentado = 1;
       heroTrailerFonte = 3;
       heroTrailerFade = 0.0f;
@@ -7025,6 +7035,7 @@ static int arteSobreTrailer;
 static void desenhaArteCard(GfxRect card, TipoFileira tipo, const char *caminho, GLuint t,
                             const CatItem *cItem, float f, float raio, float aArte,
                             float varre) {
+  ((void)0);
   if (t && home_proximo_desfocar(cItem, caminho)) t = gfx_desfocado(t, caminho);
   if (t) {
     // SEM PARALAXE OSCILANTE no card focado.
@@ -7562,6 +7573,7 @@ static GfxRect divididoLogoRect(float x, float bottom, float ap) {
   return (GfxRect){ x, bottom - h, w, h };
 }
 static void desenhaDividido(int r, float cardY) {
+  ((void)0);
   GfxRect p = divididoPainel(r, cardY);
   int idx = divididoItem(r), d;
   const CatItem *ci = cat_item_exato(idx);
@@ -7618,6 +7630,7 @@ static void desenhaDividido(int r, float cardY) {
 }
 
 static void pintarCartao(const CartaoFoco *k, float raio) {
+  ((void)0);
   const int r = k->r, c = k->c; const TipoFileira tipo = k->tipo; const CatItem *cItem = k->cItem;
   const char *caminho = k->caminho; const GLuint t = k->t; const float aArte = k->aArte;
   const int deitado = k->deitado, rotuloFora = k->rotuloFora;
@@ -8029,6 +8042,7 @@ static void homePrecarregarHorizontal(int r,int deitado,float largura) {
 
 // Register cached horizontal slices before draw can admit new requests.
 static void homeResidencia(void) {
+  ((void)0);
   tex_residencia_inicio(foco.fileira);
   for (int r = 0; r < nFileiras; r++) {
     TipoFileira tipo = fileiras[r].tipo;
@@ -8091,6 +8105,7 @@ static void homePrecarregarVertical(float topoFil,float pd,float cinema) {
 }
 
 static void home_desenhar_(Uint32 agora) {
+  ((void)0);
   homeResidencia();
   // Nao conservar ponteiros para o catalogo de outro quadro/perfil quando
   // nenhuma tela de titulo publica um item (pasta, social ou estado vazio).
@@ -8781,7 +8796,7 @@ static void home_desenhar_(Uint32 agora) {
       if (alpha == 1.0f) {
         gfx_recorte(0, corte, NV_TELA_W, fmaxf(0, 43.2f - corte));
         glClearColor(cor[0], cor[1], cor[2], 1);
-        glClear(GL_COLOR_BUFFER_BIT);
+        (glClear(GL_COLOR_BUFFER_BIT));
         gfx_recorte(0, corte, NV_TELA_W, 96.0f - corte);
       } else {
         gfx_cor((GfxRect){0, 0, NV_TELA_W, 43.2f}, 0,
@@ -8868,7 +8883,7 @@ void home_retomar_dispensar(void) {
   retomarIndice = -1;
   retomarRev++;
   printf("[home] cartao Retomar agora dispensado\n");
-  fflush(stdout);
+  (fflush(stdout));
 }
 // Troca de conta/perfil: o cartao era da pessoa anterior. Solta o hold em
 // silencio (sem por o titulo na frente do Continuar da pessoa nova).
@@ -9064,7 +9079,8 @@ void home_atualizar(float dt, Uint32 agora) {
 }
 // heroArteRect is layer px: the trailer step runs in the same layer (#205).
 void home_trailer_passo(int topo, float dt, Uint32 agora) { TXT_INI(); home_trailer_passo_(topo, dt, agora); TXT_FIM(); }
-void home_desenhar(Uint32 agora) { TXT_INI(); home_desenhar_(agora); TXT_FIM(); }
+void home_desenhar(Uint32 agora) {
+  ((void)0); TXT_INI(); home_desenhar_(agora); TXT_FIM(); }
 // For app.c: the glass state of the home screen this frame (see homeFoscoK).
 float home_vidro_fosco_k(void) { return homeFoscoK; }
 int home_cartao_foco_por_cima(int indice) {

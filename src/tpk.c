@@ -1,3 +1,4 @@
+#include "rc_log.h"
 // Ponte do alvo .tpk da Samsung. Ver o porque em tpk.h.
 //
 // O mesmo protocolo serve aos dois hosts: no Tizen 6+ quem chama
@@ -30,6 +31,7 @@
 #include "player.h"
 #include "cdnlink.h"
 #include "streams.h"
+#include "perftv.h"
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
@@ -394,7 +396,7 @@ int nv_tpk_quadro(void) {
   pendente = 0;
   pthread_mutex_unlock(&trava);
   if (r == 1 && (++nQuadros % 600) == 0) {
-    printf("[tpk] quadros=%u pulados=%u\n", nQuadros, nPulados);
+    NV_RC_QUIET("[tpk] quadros=%u pulados=%u\n", nQuadros, nPulados);
     fflush(stdout);
   }
   return r;
@@ -417,9 +419,12 @@ void *tpk_gl_criar(void) {
 int tpk_gl_intervalo(int intervalo) {
   /* Called on the app thread while it owns the framework EGL context.
    * API9+ already disables vsync: preserve that host configuration. */
-  return tpkEgl.SwapInterval && tpkEgl.SwapInterval(dpy, swapZero ? 0 : intervalo) ? 0 : -1;
+  int actual=swapZero?0:intervalo;
+  int ok=tpkEgl.SwapInterval && tpkEgl.SwapInterval(dpy,actual);
+  return ok?0:-1;
 }
 
+// Preserve the established exclusive EGL handoff; no profiling clocks.
 void tpk_gl_trocar(void) {
   eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   appEsperaVez(1);

@@ -8,8 +8,10 @@
     <RootNamespace>NuvioTpk</RootNamespace>
     <AssemblyName>NuvioTpk</AssemblyName>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);NV_API11</DefineConstants>
+    <DefineConstants>$(DefineConstants);NV_API11;NV_DEBUG_UPDATE_HOST</DefineConstants>
     <LangVersion>8.0</LangVersion>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <!-- CANARIO do teclado/ditado do sistema (../Texto.cs): so com
        -p:NvTextoCanario=1 (NUVIO_TPK_TEXTO=1 bash tools/tpk.sh). -->
@@ -22,6 +24,8 @@
     <Compile Include="../Video.cs" />
     <Compile Include="../VideoWindowMetrics.cs" />
     <Compile Include="../Carga.cs" />
+    <Compile Include="../DebugUpdates.cs" />
+    <EmbeddedResource Include="../PerfDebugPublic.der" LogicalName="NuvioTpk.PerfDebugPublic.der" />
     <Compile Include="../Texto.cs" Condition="'$(NvTextoCanario)' == '1'" />
     <!-- Botao de microfone pelo teclado da Samsung (../Voz.cs): release. O canario do teclado o substitui. -->
     <Compile Include="../Voz.cs" Condition="'$(NvTextoCanario)' != '1'" />

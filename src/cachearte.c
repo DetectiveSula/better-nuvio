@@ -653,6 +653,12 @@ int cachearte_nativo_indice_tem(const char *path) {
   pthread_mutex_unlock(&s_idx_mtx);
   return r;
 }
+/* Nonblocking render-side file-size lookup. -1 means pending, not absent. */
+int cachearte_nativo_arquivo(const char *path){
+ if(!path||atomic_load(&s_idx_estado)!=2)return -1;
+ if(pthread_mutex_trylock(&s_idx_mtx))return -1;NvEnt *entry=*idx_achar(base_name(path));
+ int ok=entry&&entry->bytes>512;pthread_mutex_unlock(&s_idx_mtx);return ok;
+}
 long cachearte_nativo_indice_bytes(void) { return atomic_load(&s_idx_bytes_pub); }
 
 typedef struct { char nome[24]; long bytes; long uso; } NvCand;

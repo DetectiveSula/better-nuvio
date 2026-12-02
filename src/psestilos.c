@@ -382,7 +382,12 @@ static void desenharFilmes(const PSCena *c, float alfa) {
     // The composite below is opaque and covers the screen: the pending ambient
     // light that starting the offscreen pass would paint is never seen.
     gfx_ambiente_coberto();
-    gfx_mini_comecar(&parBaixa, 0.0f, 0.0f, (float)PAR_BAIXA_W / NV_TELA_W);
+    /* The first layer operation clears the entire target opaque black. In
+     * default state this supersedes the transparent mini clear exactly. */
+    if (gfx_composicao_estavel())
+      gfx_mini_comecar_opaco(&parBaixa, 0.0f, 0.0f, (float)PAR_BAIXA_W / NV_TELA_W);
+    else
+      gfx_mini_comecar(&parBaixa, 0.0f, 0.0f, (float)PAR_BAIXA_W / NV_TELA_W);
     gfx_vidro_fora_do_hash(1);
     desenharFilmesCamada(c, alfa);
     gfx_vidro_fora_do_hash(0);

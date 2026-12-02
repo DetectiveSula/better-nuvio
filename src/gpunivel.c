@@ -1,3 +1,5 @@
+#include "rc_log.h"
+// NV_TPK40: isolated diagnostic probes only.
 // Nivel de GPU do .tpk. O porque, os niveis e a regra estao em gpunivel.h.
 //
 // SEM _Thread_local (a .so do Tizen 4/5 recusa TLS, tests/tpk40_tls.sh): tudo
@@ -210,7 +212,7 @@ static void aplicar(int n, const char *porque) {
   gfx_definir_efeitos_leves(adaptativo ? gpun_efeito_ativo(3) &&
                            (ajustes_efeitos_automaticos() & 4) : nivel >= 1);
   gfx_definir_efeitos_minimos(!adaptativo && nivel >= 2);
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 int gpun_upscale_suportado(void) {
@@ -244,7 +246,7 @@ void gpun_ampliar_app(int app) {
 
 static void alvoApagar(GLuint *fbo, GLuint *tex) {
   if (*fbo) glDeleteFramebuffers(1, fbo);
-  if (*tex) glDeleteTextures(1, tex);
+  if (*tex) (glDeleteTextures(1, tex));
   *fbo = *tex = 0;
 }
 
@@ -252,21 +254,21 @@ static void alvoApagar(GLuint *fbo, GLuint *tex) {
 static GLenum alvoCriar(GLuint *fbo, GLuint *tex, int w, int h) {
   GLint ant = 0;
   GLenum st;
-  glGenTextures(1, tex);
-  glBindTexture(GL_TEXTURE_2D, *tex);
+  (glGenTextures(1, tex));
+  (glBindTexture(GL_TEXTURE_2D, *tex));
   // RGBA: o alpha e o canal do furo do video (gfx_furo) e tem de chegar a janela.
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+  (glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
   gfx_tex_esquecer(0);
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &ant);
+  (glGetIntegerv(GL_FRAMEBUFFER_BINDING, &ant));
   glGenFramebuffers(1, fbo);
-  glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
-  st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  (glBindFramebuffer(GL_FRAMEBUFFER, *fbo));
+  (glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0));
+  st = (glCheckFramebufferStatus(GL_FRAMEBUFFER));
+  (glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant));
   if (st != GL_FRAMEBUFFER_COMPLETE) alvoApagar(fbo, tex);
   return st;
 }
@@ -287,7 +289,7 @@ void gpun_iniciar(int w, int h) {
   // #266: marca onde a Shield trava dentro de "rede_preparar" (as consultas GL
   // logo apos o primeiro SwapWindow sao a outra suspeita).
   android_etapa("gpun_iniciar: glGetString");
-  printf("[gl] consultando o driver\n"); fflush(stdout);
+  printf("[gl] consultando o driver\n"); (fflush(stdout));
 #endif
   snprintf(renderer, sizeof renderer, "%s", glTxt(GL_RENDERER));
   snprintf(versaoGl, sizeof versaoGl, "%s", glTxt(GL_VERSION));
@@ -296,8 +298,8 @@ void gpun_iniciar(int w, int h) {
 #ifdef NV_ANDROID
   android_etapa("gpun_iniciar: GL_DEPTH_BITS");
 #endif
-  glGetIntegerv(GL_DEPTH_BITS, &db);
-  glGetIntegerv(GL_STENCIL_BITS, &sb);
+  (glGetIntegerv(GL_DEPTH_BITS, &db));
+  (glGetIntegerv(GL_STENCIL_BITS, &sb));
 #ifdef NV_TPK
   infoPlataforma();
   printf("[gl] GL_VERSION=%s\n", versaoGl);
@@ -436,7 +438,7 @@ void gpun_alvo_1080(void) {
 #else
   (void)prefFixa;
 #endif
-  fflush(stdout);
+  (fflush(stdout));
 }
 int gpun_alvo_1080_ativo(void) { return alvo1080; }
 
@@ -463,7 +465,7 @@ void gpun_log_perfil(long memMB, int texMb, int fios, int heroi) {
          memMB, renderer, ptv_gpu_fraca_atual() ? " (fraca)" : "", tizen, modelo, texMb, fios, heroi,
          forca720 ? "1280x720->1920x1080" : alvo1080 ? "1920x1080->4K" : "1920x1080",
          nivel >= 2 ? "minimos" : nivel >= 1 ? "leves" : "cheios", nivel, origem);
-  fflush(stdout);
+  (fflush(stdout));
 #else
   (void)memMB; (void)texMb; (void)fios; (void)heroi;
 #endif
@@ -481,7 +483,7 @@ void gpun_redimensionar(int w, int h) {
   // drawable. A fixed logical target must be rebuilt in that case too.
   if (w == telaW && h == telaH &&
       (!alvo1080 || (intW == (int)NV_TELA_W && intH == (int)NV_TELA_H))) return;
-  if (intLigado) glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  if (intLigado) (glBindFramebuffer(GL_FRAMEBUFFER, 0));
   alvoApagar(&intFbo, &intTex);
   alvoApagar(&rcasFbo, &rcasTex);
   rcasFalhou = 0;
@@ -526,7 +528,7 @@ void gpun_ampliacao(int algo, int nitidez) {
   printf("[gpu-nivel] choice=%d upscale=%s nitidez=%d app=%d target=%dx%d drawable=%dx%d active=%d\n",
          upAlgo, upscaleAlgoNome(), upNitidez, ampliarApp, intW, intH, telaW, telaH,
          gpun_ampliacao_ativa());
-  fflush(stdout);
+  (fflush(stdout));
 }
 
 static int intPreparar(void) {
@@ -547,7 +549,7 @@ static int intPreparar(void) {
   printf("[gpu-nivel] ampliar=%s upscale=%s %dx%d -> %dx%d\n",
          ampliarApp ? "app" : "tv", upscaleAlgoNome(),
          intW, intH, telaW, telaH);
-  fflush(stdout);
+  (fflush(stdout));
   return 1;
 }
 
@@ -556,8 +558,8 @@ void gpun_quadro_inicio(void) {
   // A granted 720p drawable is already scaled by the platform compositor.
   if (!gfx_hdr_output && forca720 && telaW <= 1280 && telaH <= 720) return;
   if ((!gfx_hdr_output && !forca720 && !alvo1080) || !intPreparar()) return;
-  glBindFramebuffer(GL_FRAMEBUFFER, intFbo);
-  glViewport(0, 0, intW, intH);
+  (glBindFramebuffer(GL_FRAMEBUFFER, intFbo));
+  (glViewport(0, 0, intW, intH));
   gfx_tamanho_alvo(intW, intH);
   intLigado = 1;
   // O glClear de main.c vem logo depois e ja diz a GPU que nada do quadro
@@ -569,15 +571,15 @@ void gpun_quadro_fim(void) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     float asp = gfx_tex_aspect_atual, op = gfx_opacidade_grupo;
     intLigado = 0;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, telaW, telaH);
+    (glBindFramebuffer(GL_FRAMEBUFFER, 0));
+    (glViewport(0, 0, telaW, telaH));
     gfx_tamanho_alvo(telaW, telaH);
-    glDisable(GL_SCISSOR_TEST);
+    (glDisable(GL_SCISSOR_TEST));
     // A janela inteira vai ser coberta pela ampliacao, opaca: nada dela
     // precisa ser lido. Sem descarte, um clear diz o mesmo a GPU.
     if (descarte) gpun_descartar_cor(1);
-    else { glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
-    glDisable(GL_BLEND);   // copia RGB E alpha exatos (o furo do video)
+    else { glClearColor(0, 0, 0, 1); (glClear(GL_COLOR_BUFFER_BIT)); }
+    (glDisable(GL_BLEND));   // copia RGB E alpha exatos (o furo do video)
     gfx_tex_aspect_atual = 0.0f;
     gfx_opacidade_grupo = 1.0f;
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -587,7 +589,7 @@ void gpun_quadro_fim(void) {
       printf("[gpu-nivel] alvo RCAS %dx%d incompleto: sem nitidez\n", telaW, telaH);
       rcasFalhou = 1; rcas = 0;
     }
-    if (rcas) glBindFramebuffer(GL_FRAMEBUFFER, rcasFbo);
+    if (rcas) (glBindFramebuffer(GL_FRAMEBUFFER, rcasFbo));
     if (gfx_hdr_output)
       gfx_rect(tela, intTex, GFX_HDR_OUTPUT, (float)gfx_hdr_output, 0, 0, 0, 1, 1, 1, 1);
     else switch (upEtapa()) {
@@ -608,18 +610,18 @@ void gpun_quadro_fim(void) {
         gfx_rect(tela, intTex, GFX_COPIA, 0, 0.0f, 1.0f, 0.0f, 1, 1, 1, 1);
     }
     if (rcas) {
-      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      (glBindFramebuffer(GL_FRAMEBUFFER, 0));
       gfx_rect(tela, rcasTex, GFX_RCAS, upNitidez / 4.0f,
                1.0f / telaW, 1.0f / telaH, 0.0f, 1, 1, 1, 1);
     }
     // Solta a textura do alvo: no quadro seguinte ela volta a ser o alvo de
     // desenho, e ficar ligada para leitura ao mesmo tempo e o laco de
     // realimentacao que o GLES deixa indefinido.
-    glBindTexture(GL_TEXTURE_2D, 0);
+    (glBindTexture(GL_TEXTURE_2D, 0));
     gfx_tex_esquecer(0);
     gfx_tex_aspect_atual = asp;
     gfx_opacidade_grupo = op;
-    glEnable(GL_BLEND);
+    (glEnable(GL_BLEND));
   }
   // Profundidade/stencil da janela nao sao lidos por ninguem depois do swap.
   if (descarte && profStencil) {
@@ -658,7 +660,7 @@ void gpun_relatar(double fps, double pior, double periodo, int cena, int cheia) 
   if (cena != relatoCena) {
     if (testePasso) {
       efeitos &= ~(1u << (testePasso - 1)); degrau = testeAntes;
-      printf("[gpu-escada] step %d -> %d fps %.1f/%.1f, reverted, scene changed\n",
+      NV_RC_QUIET("[gpu-escada] step %d -> %d fps %.1f/%.1f, reverted, scene changed\n",
              testeAntes, testePasso, testeFps, fps);
       testePasso = 0; aplicarEscada();
     }
@@ -685,7 +687,7 @@ void gpun_relatar(double fps, double pior, double periodo, int cena, int cheia) 
       efeitos &= ~(1u << (passo - 1)); semGanho |= 1u << (passo - 1);
       degrau = testeAntes; aplicarEscada();
     } else if (passo == 2) { foscoVetado = 1; gravar(); }
-    printf("[gpu-escada] step %d -> %d fps %.1f/%.1f, %s, %s\n",
+    NV_RC_QUIET("[gpu-escada] step %d -> %d fps %.1f/%.1f, %s, %s\n",
            testeAntes, passo, testeFps, fps, ganho ? "kept" : "reverted",
            ganho ? "gain >=10% and >=3 fps" : "no gain this boot");
     testePasso = 0; relatosLentos = relatosRapidos = 0;
@@ -723,7 +725,7 @@ void gpun_relatar(double fps, double pior, double periodo, int cena, int cheia) 
       }
     } else {
       efeitos &= ~(1u << (degrau - 1));
-      printf("[gpu-escada] step %d -> %d fps %.1f/%.1f, kept, recovery trial\n",
+      NV_RC_QUIET("[gpu-escada] step %d -> %d fps %.1f/%.1f, kept, recovery trial\n",
              degrau, proximo, fps, fps);
     }
     degrau = proximo;
