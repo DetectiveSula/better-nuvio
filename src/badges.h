@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "text.h"
 #include "gfx.h"
+#include "layout.h"
 // Selo "Assistido" do cartaz (Home e Biblioteca). Devolve a borda esquerda dele.
 float badges_selo_visto(float px, float py, float w, float a);
 // Check unico de todos os estilos (U4): disco no acento; `redondo` = a 45 graus
@@ -91,14 +92,17 @@ typedef enum {
   // with badge_largura_estilo.
   BADGE_NOVO_EPISODIO, BADGE_NOVA_TEMPORADA
 } BadgeEstilo;
-#define BADGE_H      28.0f
-#define BADGE_PADX   12.0f
+#define BADGE_H      (28.0f * (txt_tv_ampliacao_ativa() ? 1.17f : 1.0f))
+#define BADGE_PADX   (12.0f * (txt_tv_ampliacao_ativa() ? 1.17f : 1.0f))
 #define BADGE_GAP    10.0f    // entre selos lado a lado
 #define BADGE_IMDB_W 50.0f    // a marca amarela; a nota vem depois
 #define BADGE_IMDB_R 5.0f
 #define BADGE_IMDB_GAP 8.0f
 // Largura que badge_desenhar vai ocupar (mesma conta), para ancorar pela
 // direita ou cortar o texto ao lado.
+void badge_fundo_info(GfxRect r, float a);
+float badge_info_largura(const char *texto, float maxW);
+float badge_info_desenhar(float x, float y, const char *texto, float maxW, float a);
 float badge_largura(const char *texto);
 // The same, for a given style: the release badges (New Episode / New Season)
 // are taller, bold, in caps and carry a dot, so they measure differently.

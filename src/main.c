@@ -1761,6 +1761,7 @@ int main(int argc, char **argv) {
   // passar do metahub (1920, barato) para a reserva do TMDB sem pedir duas
   // vezes a mesma arte que nao existe. Ver artehero.h.
   artehero_definir_falhou(tex_falhou);
+  artehero_definir_logo_carregada(tex_aspecto);
   // "Destaque com outra arte" confere se a outra arte nao e o MESMO arquivo
   // do card (mesma url real ou mesmos bytes) — artereserva.h.
   artehero_definir_igual(arte_mesma_imagem);

@@ -1,6 +1,7 @@
 // Stage H Family Watching: app state (see familia.h). The main thread
 // snapshots the profiles and settings; the Home catalogue worker reads through
 // the registered transport (none in this build) and keeps the last cards.
+#define NV_DUBLE_SESSAO
 #include "familia.h"
 #include "ajustes.h"
 #include "perfis.h"
@@ -10,6 +11,8 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include "perfisessao.h"
+#include <stdlib.h>
 
 #define FAM_PERFIS_MAX 16
 #define FAM_PASSO_MS   5000
@@ -26,11 +29,74 @@ static int lido;   // lidoEm is meaningful (never encode it in the time itself)
 static unsigned rev;
 static FamAoVivo vivos[FAM_MAX];
 static int nVivos;
+// "Share with Family" de cada perfil SEGUNDO A CONTA (indice 1..32): 0 = nao
+// sabido, 1 = nao partilha, 2 = partilha. Vale mais que o arquivo local: o local so existe para perfis ja
+// abertos NESTE aparelho. Relido a cada 10 min ou quando algo muda.
+#define FAM_PARTILHA_MS 600000u
+static FamPartilhaConta partilhaFn;
+static signed char partilhaConta[33];
+static Uint32 partilhaLidaEm;
+static int partilhaPedida = 1;
+static volatile int partilhaRodando;
+static unsigned partilhaEpoca;
 
 void familia_definir_busca(FamBuscar fn, void *u) {
   pthread_mutex_lock(&trava);
   busca = fn; buscaU = u; pedido = 1;
   pthread_mutex_unlock(&trava);
+}
+void familia_definir_partilha_conta(FamPartilhaConta fn) {
+  pthread_mutex_lock(&trava);
+  partilhaFn = fn; partilhaPedida = 1;
+  memset(partilhaConta, 0, sizeof partilhaConta);
+  partilhaEpoca++;
+  pthread_mutex_unlock(&trava);
+}
+// Fio proprio: uma RPC por perfil, fora do quadro. Resultado na tabela; se
+// mudou alguem, a leitura dos cartoes e pedida de novo.
+typedef struct {
+  int alvos[FAM_PERFIS_MAX], n;
+  FamPartilhaConta fn;
+  unsigned epoca;
+  NvPerfilSessao sessao;
+} PartilhaPedido;
+static void *fioPartilha(void *u) {
+  PartilhaPedido *p = u;
+  for (int i = 0; p->fn && i < p->n; i++) {
+    pthread_mutex_lock(&trava);
+    int atual = p->epoca == partilhaEpoca && nv_perfil_sessao_atual(p->sessao);
+    pthread_mutex_unlock(&trava);
+    if (!atual) break;
+    int v = p->fn(p->alvos[i]);
+    if (v < 0) continue;
+    pthread_mutex_lock(&trava);
+    if (p->epoca == partilhaEpoca && nv_perfil_sessao_atual(p->sessao) &&
+        partilhaConta[p->alvos[i]] != v + 1) {
+      partilhaConta[p->alvos[i]] = (signed char)(v + 1); pedido = 1;
+    }
+    pthread_mutex_unlock(&trava);
+  }
+  free(p);
+  __atomic_store_n(&partilhaRodando, 0, __ATOMIC_RELEASE);
+  return NULL;
+}
+static void lerPartilha(const FamPerfil *ps, int n) {
+#ifndef NV_FAMILIA_SEM_FIO
+  pthread_t f;
+  PartilhaPedido *p = calloc(1, sizeof *p);
+  if (!p) { partilhaPedida = 1; return; }
+  pthread_mutex_lock(&trava);
+  for (int i = 0; i < n && p->n < FAM_PERFIS_MAX; i++)
+    if (ps[i].perfil >= 1 && ps[i].perfil <= 32 && !ps[i].temPin && !ps[i].infantil) p->alvos[p->n++] = ps[i].perfil;
+  p->fn = partilhaFn; p->epoca = partilhaEpoca; p->sessao = nv_perfil_sessao_ler();
+  pthread_mutex_unlock(&trava);
+  if (!p->n) { free(p); return; }
+  __atomic_store_n(&partilhaRodando, 1, __ATOMIC_RELEASE);
+  if (pthread_create(&f, NULL, fioPartilha, p) == 0) pthread_detach(f);
+  else { free(p); __atomic_store_n(&partilhaRodando, 0, __ATOMIC_RELEASE); partilhaPedida = 1; }
+#else
+  (void)ps; (void)n;
+#endif
 }
 int familia_tem_busca(void) {
   int b;
@@ -85,6 +151,8 @@ void familia_passo(void) {
     if (trocou) {
       if (nCartoes) rev++;
       nCartoes = 0; nPerfis = 0; nVivos = 0; ativo = atNow; lido = 0; pedido = 1; ultimoPasso = 0;
+      partilhaPedida = 1; partilhaLidaEm = 0; partilhaEpoca++;
+      memset(partilhaConta, 0, sizeof partilhaConta);
     }
     pthread_mutex_unlock(&trava);
     if (trocou) printf("[familia] profile changed: cards cleared\n"); }
@@ -113,7 +181,14 @@ void familia_passo(void) {
       snprintf(p->cor, sizeof p->cor, "%s", c->corHex);
       p->temPin = c->temPin;
       p->infantil = perfil_infantil(c->indice);
-      p->partilha = ajustes_familia_partilha_perfil(c->indice);
+      // A conta decide quando sabe (o perfil sincroniza o proprio ajuste).
+      // Only read the local fallback when the account has no answer. Known
+      // consent must not keep parsing every profile's settings on the UI thread.
+      int v = 0;
+      if (c->indice >= 1 && c->indice <= 32) {
+        pthread_mutex_lock(&trava); v = partilhaConta[c->indice]; pthread_mutex_unlock(&trava);
+      }
+      p->partilha = v > 0 ? v - 1 : ajustes_familia_partilha_perfil(c->indice);
       k++;
     }
   }
@@ -132,6 +207,13 @@ void familia_passo(void) {
       printf("[familia] row %s, viewer child %d, %d other profile(s), %d sharing/eligible\n",
              lig ? "on" : "off", inf, k, eleg);
     } }
+  // A partilha dos outros perfis, da conta: ao ligar a fileira, a cada 10 min
+  // e depois de uma troca de perfil ou ajuste (partilhaPedida).
+  if (familia_linha_visivel(lig, inf) && k && partilhaFn && !__atomic_load_n(&partilhaRodando, __ATOMIC_ACQUIRE) &&
+      (partilhaPedida || !partilhaLidaEm || t - partilhaLidaEm >= FAM_PARTILHA_MS)) {
+    partilhaPedida = 0; partilhaLidaEm = t | 1;
+    lerPartilha(tmp, k);
+  }
   if (familia_quer_ler()) lancarLeitura();
 }
 
@@ -151,7 +233,10 @@ int familia_atualizar(FamCartao *out, int max) {
   FamBuscar b;
   void *u;
   Uint32 t = SDL_GetTicks();
+  NvPerfilSessao sessao = nv_perfil_sessao_ler();
+  unsigned epoca;
   pthread_mutex_lock(&trava);
+  epoca = partilhaEpoca;
   memcpy(snap, perfis, sizeof *perfis * (size_t)nPerfis); n = nPerfis;
   lig = ligado; at = ativo; inf = ativoInf; b = busca; u = buscaU;
   ler = pedido || !lido || t - lidoEm >= FAM_REFAZ_MS;
@@ -167,6 +252,9 @@ int familia_atualizar(FamCartao *out, int max) {
     FamCartao novo[FAM_MAX];
     int nn = familia_montar(snap, n, at, inf, lig, b, u, novo, FAM_MAX);
     pthread_mutex_lock(&trava);
+    if (epoca != partilhaEpoca || !nv_perfil_sessao_atual(sessao)) {
+      pthread_mutex_unlock(&trava); return 0;
+    }
     if (nn != nCartoes || memcmp(novo, cartoes, sizeof *novo * (size_t)nn)) rev++;
     memcpy(cartoes, novo, sizeof *novo * (size_t)nn); nCartoes = nn;
     lidoEm = t; lido = 1; pedido = 0;
@@ -277,6 +365,7 @@ void familia_home_aberta(void) {
 
 void familia_ajuste_mudou(void) {
   pthread_mutex_lock(&trava);
+  partilhaPedida = 1;
   pedido = 1; ultimoPasso = 0;
   pthread_mutex_unlock(&trava);
   familia_passo();
@@ -285,6 +374,8 @@ void familia_ajuste_mudou(void) {
 
 void familia_esquecer(void) {
   pthread_mutex_lock(&trava);
+  memset(partilhaConta, 0, sizeof partilhaConta);
+  partilhaEpoca++; partilhaPedida = 1; partilhaLidaEm = 0;
   nPerfis = 0; nCartoes = 0; nVivos = 0; lidoEm = 0; lido = 0; pedido = 1; ultimoPasso = 0; rev++;
   pthread_mutex_unlock(&trava);
 }

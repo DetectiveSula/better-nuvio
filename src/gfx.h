@@ -670,16 +670,16 @@ void gfx_vidro(GfxRect r, float raio, int tipo, float cinza, float dens, float a
 // gfx_chrome = the glass (BARRA), or opaque #1A1C21 + 1 px rim .22 without vidro.
 // gfx_chrome_dens = the density solve for that glass (luma ceiling, top cap,
 // bottom cap). Higher opacity lowers the ceiling and raises the caps, so the
-// scrim over bright art thickens. 78% stays 0.125 / 0.72 / 0.82.
-#define GFX_CHROME_TINTA_MIN 0.30f
+// scrim over bright art thickens. Shared dark target: 0.04 / 0.90 / 0.96.
+#define GFX_CHROME_TINTA_MIN 0.78f
 float gfx_chrome_tinta(void);
 void gfx_chrome(GfxRect r, float raio, float a);
 void gfx_chrome_dens(float out[3]);
 // O MATERIAL PADRAO de todo popup/dialogo/painel/ilha no vidro: o gfx_vidro do
-// cinza 0,06 na densidade `dens` (GFX_VIDRO_DENS, GFX_VIDRO_DENS_MODAL) vezes a
+// cinza 0,035 na densidade `dens` (GFX_VIDRO_DENS, GFX_VIDRO_DENS_MODAL) vezes a
 // "Opacidade do vidro". Compartilha o backdrop do quadro; nunca um gfx_cor.
-#define GFX_VIDRO_DENS       0.80f
-#define GFX_VIDRO_DENS_MODAL 0.86f
+#define GFX_VIDRO_DENS       0.88f
+#define GFX_VIDRO_DENS_MODAL 0.94f
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a);
 // 1 while drawing a glass LAYER above the screen (sidebar): earlier glasses it
 // covers no longer force it flat (set/cleared by the caller around the draw).

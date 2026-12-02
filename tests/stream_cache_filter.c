@@ -4,6 +4,15 @@
 #undef main
 static void sheet(void) { montar(automaticaDaFolha()); }
 static void visible(int count) { sheet();if(nFiltrados()!=count||nOrdem!=count)fprintf(stderr,"Expected %d visible, got %d/%d of %d raw\n",count,nFiltrados(),nOrdem,n);assert(nFiltrados()==count && nOrdem==count); }
+// Presentation now pins the eligible recommendation before the configured
+// stable order. Playback policy ordering remains separately asserted below.
+static void presentationOrder(const int *base,int count) {
+  assert(nOrdem==count);int best=automaticoDaFolhaModo(),present=0,pos=0;
+  for(int k=0;k<count;k++)present|=base[k]==best;
+  if(present)assert(ordem[pos++]==best);
+  for(int k=0;k<count;k++)if(!present||base[k]!=best)assert(ordem[pos++]==base[k]);
+  assert(pos==count);
+}
 static void addonOrder(void) {
   int tb=debrid_servico_disponivel(DEBRID_TB),pm=debrid_servico_disponivel(DEBRID_PM);
   char path[1024];snprintf(path,sizeof path,"%s/ajustes.txt",dir);
@@ -17,12 +26,12 @@ int main(void) {
   setenv("NUVIO_DADOS",dir,1);assert(SDL_Init(SDL_INIT_TIMER)==0);
   configure(1,1,1,0,1,0,0,0);addonOrder();load();
   filtro=soCache=soMp4=soDub=0;preferida=atual=-1;grupo=1;
-  visible(4);for(int i=0;i<4;i++)assert(ordem[i]==i);
+  visible(4);presentationOrder((int[]){0,1,2,3},4);
   Stream original[4];memcpy(original,lista,sizeof original);
   // Focus a retained source below the source about to disappear.
-  aberta=1;foco=focoVisto=linhaDe(3);assert(foco==3);
+  aberta=1;foco=focoVisto=linhaDe(3);assert(foco>=0&&filtrado(foco)==3);
   stream_cache_verificar();stream_folha_atualizar(.016f,SDL_GetTicks());
-  visible(3);assert(ordem[0]==0&&ordem[1]==2&&ordem[2]==3);
+  visible(3);presentationOrder((int[]){0,2,3},3);
   assert(filtrado(foco)==3); // source identity survives the asynchronous removal
   assert(n==4&&folhaContagens[0]==3&&folhaContagens[1]==3);
   expectLabel(&lista[0],"Cached");expectLabel(&lista[1],"Uncached");
@@ -71,7 +80,7 @@ int main(void) {
   mode=0;load();stream_cache_verificar();
   FonteFiltroConfig expanded={0};expanded.maxResultados=2;
   assert(fontefalha_filtro_definir(&expanded));stream_filtro_atualizar();visible(2);
-  assert(ordem[0]==0&&ordem[1]==2);expectLabel(&lista[0],"Cached");
+  presentationOrder((int[]){0,2},2);expectLabel(&lista[0],"Cached");
   expanded.maxResultados=1;assert(fontefalha_filtro_definir(&expanded));stream_filtro_atualizar();visible(1);assert(ordem[0]==0);
   /* An earlier verified-negative torrent must not consume an autoplay quota. */
   Stream quotaSources[]={lista[1],lista[0]};int sourceOrder[]={0,1};unsigned char excluded[]={0,0};long scores[]={100,100};
@@ -79,7 +88,7 @@ int main(void) {
   for(int q=0;q<2;q++)assert(!!excluded[q]==(sourceOrder[q]==0));
   expanded=(FonteFiltroConfig){0};expanded.ordenar=4;
   lista[0].filtro.tamanhoBytes=lista[0].tamanhoBytes=100;lista[2].filtro.tamanhoBytes=lista[2].tamanhoBytes=500;lista[3].filtro.tamanhoBytes=lista[3].tamanhoBytes=300;
-  assert(fontefalha_filtro_definir(&expanded));stream_filtro_atualizar();visible(3);assert(ordem[0]==2&&ordem[1]==3&&ordem[2]==0);
+  assert(fontefalha_filtro_definir(&expanded));stream_filtro_atualizar();visible(3);presentationOrder((int[]){2,3,0},3);
   assert(ajustes_fonte_primeira());
   /* First in list uses exactly the sorted eligible source, not addon arrival. */
   assert(automaticoPrimeira()==0); /* Sorted Unknown is still ineligible. */
@@ -98,7 +107,7 @@ int main(void) {
   streamUserRestrict(lista,ordered,excludedSlots,ptsSlots,3,&expanded,aboveSlots,groups,ranks,&prefSlot);
   assert(ordered[0]==2&&ordered[1]==3&&ordered[2]==0&&prefSlot==2);
   assert(ranks[0]==20&&ranks[1]==30&&ranks[2]==10&&groups[0]==5&&aboveSlots[0]==0&&ptsSlots[0]==200);
-  expanded.ordenar=0;expanded.maxResultados=0;assert(fontefalha_filtro_definir(&expanded));stream_filtro_atualizar();visible(3);assert(ordem[0]==0&&ordem[1]==2&&ordem[2]==3);
+  expanded.ordenar=0;expanded.maxResultados=0;assert(fontefalha_filtro_definir(&expanded));stream_filtro_atualizar();visible(3);presentationOrder((int[]){0,2,3},3);
   puts("PASS expanded filters: actual UI counts/limits/stable sorting, cached autoplay quota eligibility and reset restores original ordering");
   assert(!mutations&&!compatCreateCalls);aberta=0;SDL_Quit();
   puts("PASS: provider-verified uncached torrent filtering, real visible rows/counts, stable order/metadata/focus, strict Cached chip, Off/provider/key changes, errors/unknown/direct/live preservation and zero mutations");

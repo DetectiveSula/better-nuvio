@@ -75,7 +75,33 @@ static void perfisFixos(void) {
   stInfantil[4] = 1;                /* profile 4: child */
 }
 
+// "Share with Family" de outro perfil, lido do blob de ajustes da conta.
+static void partilhaDaConta(void) {
+  assert(familia_ler_partilha_conta(
+    "[{\"profile_id\":2,\"settings_json\":{\"schema\":\"better-nuvio\",\"version\":1,\"fields\":{"
+    "\"familyWatchingLocal\":{\"type\":\"bool\",\"value\":true,\"rev\":3,\"device\":\"a\"},"
+    "\"familyShareActivityLocal\":{\"type\":\"bool\",\"value\":true,\"rev\":4,\"device\":\"a\"}}}}]") == 1);
+  assert(familia_ler_partilha_conta(
+    "[{\"profile_id\":2,\"settings_json\":{\"schema\":\"better-nuvio\",\"version\":1,\"fields\":{"
+    "\"familyShareActivityLocal\":{\"type\":\"bool\",\"value\": false,\"rev\":5,\"device\":\"b\"}}}}]") == 0);
+  // Documento sem o campo: o padrao (desligado).
+  assert(familia_ler_partilha_conta(
+    "[{\"profile_id\":3,\"settings_json\":{\"schema\":\"better-nuvio\",\"version\":1,\"fields\":{}}}]") == 0);
+  // Nunca sincronizou / formato antigo / erro: desconhecido (vale o local).
+  assert(familia_ler_partilha_conta("[]") == -1);
+  assert(familia_ler_partilha_conta("[{\"profile_id\":4,\"settings_json\":null}]") == -1);
+  assert(familia_ler_partilha_conta("{\"message\":\"JWT expired\"}") == -1);
+  assert(familia_ler_partilha_conta(NULL) == -1);
+  assert(familia_ler_partilha_conta("[{\"settings_json\":{\"fields\":{\"familyShareActivityLocal\":{\"type\":\"bool\"},\"other\":{\"value\":true}}}}]") == -1);
+  assert(familia_ler_partilha_conta("[{\"settings_json\":{\"fields\":{\"familyShareActivityLocal\":{\"type\":\"string\",\"value\":true}}}}]") == -1);
+  assert(familia_ler_partilha_conta("[{\"settings_json\":{\"fields\":{\"familyShareActivityLocal\":{\"type\":\"bool\",\"value\":true,\"value\":false}}}}]") == -1);
+  assert(familia_ler_partilha_conta("[{\"settings_json\":{\"fields\":{\"familyShareActivityLocal\":{\"type\":\"bool\",\"value\":trueish}}}}]") == -1);
+  assert(familia_ler_partilha_conta("[{\"settings_json\":{\"fields\":{}}}]") == 0);
+  assert(familia_ler_partilha_conta("[{\"settings_json\":{\"fields\":{}}},{}]") == -1);
+}
+
 int main(void) {
+  partilhaDaConta();
   /* 1. Visibility and eligibility. */
   assert(!familia_linha_visivel(0, 0));            /* Off by default */
   assert(!familia_linha_visivel(1, 1));            /* child viewer: whole row hidden */

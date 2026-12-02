@@ -7628,6 +7628,9 @@ static int miniToquePermitido(void) {
 #endif
 
 void app_desenhar(Uint32 agora) {
+  int originalText = (!player_aberto() || player_mini_ativo()) &&
+                     (tela == TELA_HOME || detail_aberto());
+  txt_tv_ampliar(!originalText);
   relogioFocoValidar();
   // O GUIA DA 2.0 e tela inteira e opaco: nada do app por baixo (uma camada
   // de tela cheia a menos; o fundo dele e o assado do Borrada).

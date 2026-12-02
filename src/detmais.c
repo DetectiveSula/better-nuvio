@@ -21,6 +21,9 @@
 #define DM_VAO     16.0f    // do circular a ilha
 #define DM_BORDA   40.0f    // margem minima da tela
 
+static int visto;
+void detmais_assistido(int value) { visto = value != 0; }
+
 static int aberto, n, foco, okArmado;
 static int linhas[DMAIS_N];
 static float vis, visV, focoAnim[DMAIS_N];
@@ -44,6 +47,8 @@ int detmais_foco(void) { return foco; }
 
 const char *detmais_rotulo(int acao) {
   switch (acao) {
+    case DMAIS_ASSISTIDO: return visto ? "Desmarcar como assistido" : "Marcar como assistido";
+    case DMAIS_FONTES: return "Fontes";
     case DMAIS_TRAILER:    return "Assistir trailer";
     case DMAIS_EXPLORAR:   return "Explorar a partir daqui";
     case DMAIS_ARTE:       return "Trocar arte";
@@ -56,6 +61,8 @@ const char *detmais_rotulo(int acao) {
 // trailer pela claquete o acha pela claquete.
 const char *detmais_icone(int acao) {
   switch (acao) {
+    case DMAIS_ASSISTIDO: return visto ? "visto" : "naovisto";
+    case DMAIS_FONTES: return "fontes";
     case DMAIS_TRAILER:    return "aj_clapperboard";
     case DMAIS_EXPLORAR:   return "aj_compass";
     case DMAIS_ARTE:       return "arte";

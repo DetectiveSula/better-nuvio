@@ -751,6 +751,7 @@ typedef struct {
 } LogoSessao;
 
 static LogoSessao logoSessao;
+static const char *logoAutomatico(const CatItem *item);
 
 static int logo_sessao_mesma(const CatItem *item) {
   return item && item->imdb[0] && logoSessao.ativo &&
@@ -779,16 +780,52 @@ void artehero_logo_sessao_iniciar(const CatItem *item) {
     snprintf(logoSessao.tipo, sizeof logoSessao.tipo, "%s", item->tipo);
   }
   if (!logoSessao.url[0] && item->logo[0]) {
-    url = artehero_url_logo(item->logo);
+    url = logoAutomatico(item);
     if (url && !falhou(url)) logo_sessao_guardar(url);
   }
 }
 
+// One bounded URL selection per content identity, independent of hero focus.
+// No GPU ownership/pinning here: an evicted or failed texture releases the choice.
+#define LOGOS_ESTAVEIS 64
+static struct {
+  char id[64], tipo[16], url[512];
+  int qualidade;
+  unsigned long uso;
+} logosEstaveis[LOGOS_ESTAVEIS];
+static unsigned long logoUso;
+static float (*logoCarregada)(const char *);
+void artehero_definir_logo_carregada(float (*aspecto)(const char *)) {
+  logoCarregada=aspecto;
+  memset(logosEstaveis,0,sizeof logosEstaveis); logoUso=0;
+}
+static const char *logoEstavel(const CatItem *item, const char *candidate) {
+  if (!logoCarregada || !item || !item->imdb[0]) return candidate;
+  int slot=-1,oldest=0;
+  for (int i=0;i<LOGOS_ESTAVEIS;i++) {
+    if (logosEstaveis[i].uso < logosEstaveis[oldest].uso) oldest=i;
+    if (!strcmp(logosEstaveis[i].id,item->imdb) &&
+        !strcmp(logosEstaveis[i].tipo,item->tipo) &&
+        logosEstaveis[i].qualidade==qualidadeImg) { slot=i;break; }
+  }
+  if (slot>=0 && logosEstaveis[slot].url[0] &&
+      !falhou(logosEstaveis[slot].url) && logoCarregada(logosEstaveis[slot].url)>0) {
+    logosEstaveis[slot].uso=++logoUso;
+    return logosEstaveis[slot].url;
+  }
+  if (!candidate || !candidate[0]) return candidate;
+  if (slot<0) slot=oldest;
+  snprintf(logosEstaveis[slot].id,sizeof logosEstaveis[slot].id,"%s",item->imdb);
+  snprintf(logosEstaveis[slot].tipo,sizeof logosEstaveis[slot].tipo,"%s",item->tipo);
+  snprintf(logosEstaveis[slot].url,sizeof logosEstaveis[slot].url,"%s",candidate);
+  logosEstaveis[slot].qualidade=qualidadeImg;logosEstaveis[slot].uso=++logoUso;
+  return logosEstaveis[slot].url;
+}
 static const char *logoAutomatico(const CatItem *item) {
   if (!item) return NULL;
-  const char *url = artehero_url_logo(item->logo);
-  if (url && url[0] && !falhou(url)) return url;
-  return tmdbReserva(item, 1);
+  const char *url=artehero_url_logo(item->logo);
+  if (!url || !url[0] || falhou(url)) url=tmdbReserva(item,1);
+  return logoEstavel(item,url);
 }
 
 const char *artehero_logo_sessao(const CatItem *item) {

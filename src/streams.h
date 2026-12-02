@@ -167,9 +167,9 @@ int stream_atual(void);
 int stream_kbps(const Stream *s);
 int stream_kbps_atual(void);   // declared kbps of stream_atual() (0 = unknown)
 void stream_folha_contexto(const char *texto);
-// O nome do conteudo da lista (titulo do filme ou da serie), para o titulo de
-// cada linha no modo "Do Nuvio" ("Silo  Temporada 2 Episodio 5"). Chamar antes
-// de stream_folha_abrir; vazio cai no nome do addon.
+// Selected content name in the Sources header. Episode coordinates belong to
+// the requested list; episode metadata is used only for that same content ID.
+// Individual VOD rows identify release quality rather than repeating this name.
 void stream_folha_nome(const char *nome);
 // Indice no catalogo do conteudo da folha (-1: canal ou nenhum), para a logo
 // do titulo no lugar do nome (Ajustes > Texto das fontes > Logo do titulo).
@@ -401,6 +401,8 @@ int  stream_e_mp4(const Stream *s);
 void stream_definir_tela(int hdr, int dv);
 // Android: -1 desconhecido, 0 sem decoder 3840x2160, 1 suportado. Nao filtra a folha manual.
 void stream_definir_decoder4k(int hevc, int avc, int vp9, int av1);
+/* Android profile capability: -1 unknown; 0 explicitly unavailable; 1 supported. */
+void stream_definir_hevc10(int supported);
 // Erro Media3 no automatico: nao repetir tamanho/codec nesta lista. `renderer`
 // diz de onde veio o erro: 0 video, 1 audio, 2 desconhecido. Erros de audio
 // (EAC3/AC4 sem suporte) nao bloqueiam codecs de video.

@@ -43,3 +43,9 @@ BlueStacks: the first patched build stopped the reproduced 1,385-second video ag
 Optional full-player sanitizer runs cannot start on this Mac: the installed Homebrew SDL library aborts in `dllinit` before test `main`. A minimal SDL-only sanitizer executable reproduces the system-service initialization problem. This environment limitation is not a passing sanitizer result and is separate from the two pre-existing harness failures in `KNOWN-HARNESS-FAILURES.md`.
 
 Remaining limitation: unidentified URLs with no contradictory identifiers or runtime evidence cannot be independently verified. No Samsung manual testing is required.
+
+## Sources-menu follow-up — 2 December 2026
+
+The S3 E2 / Leg Day report exposed a remaining response-validation gap: nested AIO release/transport objects were ignored by the earlier explicit-ID guard. The new local negative control confirms that the old guard accepts nested `streamData.parsedFile.type="movie"` for `tt2771780:3:2`; the updated guard rejects it, conflicting nested Hunger Games IDs, and incompatible nested episode coordinates before publication or recommendation. Opaque stream IDs, release titles and filenames are still not used as identity proof. No original payload for the reported live result was retained, so its precise cause is not claimed as confirmed.
+
+See [Sources implementation, actual screenshots and bounded validation](SOURCES-MENU.md). The existing runtime/progress protection remains; legitimate ID-less streams remain supported. No further manual Samsung testing is requested.

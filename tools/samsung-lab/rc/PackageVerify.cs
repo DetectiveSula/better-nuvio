@@ -24,7 +24,7 @@ class PackageVerify {
    foreach(XmlElement r in d.SelectNodes("//d:SignedInfo/d:Reference",n)){
     var uri=r.GetAttribute("URI");byte[] bytes;
     if(uri.StartsWith("#")){var id=uri.Substring(1);var target=(XmlElement)d.SelectSingleNode("//*[@Id='"+id+"']");if(target==null)throw new Exception("Missing property");bytes=CanonProperty(target);}
-    else bytes=Data(z,uri);
+    else bytes=Data(z,Uri.UnescapeDataString(uri));
     var digest=Hash(((XmlElement)r.SelectSingleNode("d:DigestMethod",n)).GetAttribute("Algorithm"),bytes);
     if(!digest.SequenceEqual(Convert.FromBase64String(r.SelectSingleNode("d:DigestValue",n).InnerText)))throw new Exception("Digest mismatch: "+uri);refs++;
    }

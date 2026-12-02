@@ -1,4 +1,7 @@
-#include "streamidentity.h"
+#ifndef NV_TEST_IDENTITY_SOURCE
+#define NV_TEST_IDENTITY_SOURCE "streamidentity.h"
+#endif
+#include NV_TEST_IDENTITY_SOURCE
 #include <assert.h>
 
 static void check(const char *body, const char *original, const char *wire, int expected) {
@@ -15,6 +18,7 @@ static void source(const char *fields, int expected) {
   check(body, "tt1000001:2:3", "tt1000001:2:3", expected);
 }
 int main(void) {
+  source(",\"raw\":\"opaque provider payload\",\"streamData\":{\"id\":\"opaque\"}", 1);
   source("", 1); // standard Stremio does not require a content ID
   source(",\"name\":\"Namesake (2013)\",\"title\":\"Namesake\"", 1);
   source(",\"id\":\"tt10000010\",\"streamData\":{\"id\":\"internal-source-id\",\"parsedFile\":{\"year\":\"2013\"}}", 1);
@@ -65,5 +69,13 @@ int main(void) {
     assert(strstr(out[0].cabecalhos, "https://origin.invalid") && strstr(out[0].fontes, "tracker.invalid"));
     free(out);
   }
+  // Exact request from the reported Sources screen. Filenames are display
+  // evidence only; nested content assertions must never override the request.
+  check("{\"streams\":[{\"url\":\"https://video.invalid/right\",\"streamData\":{\"id\":\"opaque-aio-source\",\"parsedFile\":{\"type\":\"movie\",\"title\":\"The Hunger Games\"}}}]}","tt2771780:3:2","tt2771780:3:2",0);
+  check("{\"streams\":[{\"url\":\"https://video.invalid/right\",\"streamData\":{\"ids\":{\"imdbId\":\"tt1392170\"}}}]}","tt2771780:3:2","tt2771780:3:2",0);
+  check("{\"streams\":[{\"url\":\"https://video.invalid/right\",\"clientResolve\":{\"stream\":{\"raw\":{\"contentId\":\"tt1392170\",\"type\":\"movie\"}}}}]}","tt2771780:3:2","tt2771780:3:2",0);
+  check("{\"streams\":[{\"url\":\"https://video.invalid/right\",\"streamData\":{\"id\":\"opaque\",\"parsedFile\":{\"seasons\":[3],\"episodes\":[1]}}}]}","tt2771780:3:2","tt2771780:3:2",0);
+  check("{\"streams\":[{\"url\":\"https://video.invalid/right\",\"streamData\":{\"id\":\"opaque\",\"parsedFile\":{\"type\":\"episode\",\"seasons\":[3],\"episodes\":[1,2,3]}}}]}","tt2771780:3:2","tt2771780:3:2",1);
+  check("{\"streams\":[{\"url\":\"https://video.invalid/right\",\"streamData\":{\"parsedFile\":{\"title\":\"Leg Day\",\"year\":2015}}}]}","tt2771780:3:2","tt2771780:3:2",1);
   puts("PASS stream identity: exact IDs/episodes, verified aliases, missing/malformed IDs, opaque AIO fields and root boundaries");
 }

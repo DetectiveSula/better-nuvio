@@ -220,7 +220,18 @@ static double msIniQuadro;
 #define TXT_MS_QUADRO  24.0
 #define TXT_MAX_QUADRO 64
 
+static void tvModoAtualizar(void);
+static int tvAmpliar = 1;
+int txt_tv_ampliacao_ativa(void) { return tvAmpliar && layout_tv_readability(); }
+void txt_tv_ampliar(int ativo) {
+  ativo = ativo != 0;
+  if (ativo == tvAmpliar) return;
+  tvAmpliar = ativo;
+  tvModoAtualizar();
+}
+
 void txt_novo_quadro(void) {
+  tvModoAtualizar();
   rastNesteQuadro = 0; quadroTxt++;
   msIniQuadro = txt_ms;
 }
@@ -275,7 +286,7 @@ enum { PESO_REGULAR, PESO_MEDIUM, PESO_BOLD,
        PESO_FESTIVA,
        // The Halloween row title (owner, 27 Nov 2026: "use spooky font", picked Nosifer, OFL, fonts/), same rules.
        PESO_ASSUSTADORA };
-static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
+static const struct { int corpo, peso; } ESTILOS[] = {
   { NV_FT_TITULO1,  PESO_BOLD   },   // titulo do filme na tela de detalhe
   // ERA PESO_REGULAR, pelo cabecalho espacado da pagina de titulo do app da
   // Apple. Esse cabecalho NAO EXISTE MAIS: a tela de detalhe do web e um
@@ -472,7 +483,10 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 27, PESO_MEDIUM },  // TXT_HERO_META_GG
   { 48, PESO_FESTIVA },  // TXT_ROW_FESTIVA: seasonal row title (33 Bold reads like 48 of this face)
   { 34, PESO_ASSUSTADORA },  // TXT_ROW_ASSUSTADORA: Halloween row title, Nosifer (OFL); smaller so its drips clear the cards
+  { 21, PESO_BOLD }, // TXT_RELEASE_FIXED: original New Episode face
 };
+
+_Static_assert(sizeof ESTILOS / sizeof ESTILOS[0] == TXT_NFONTES, "every text style needs a font entry");
 
 // CORPO E PESO de um estilo, para teste e diagnostico (o desenho nao usa:
 // vai direto ao cache por estilo).
@@ -483,9 +497,17 @@ void txt_estilo_medidas(TxtEstilo estilo, int *corpo, int *peso) {
   if (peso) *peso = ESTILOS[i].peso;
 }
 
-// One base per style, shared by measuring and rasterizing. Legacy 100% stays exact.
+// One device-aware body per style, shared by measuring and rasterizing.
 static float corpoAtual(int style) {
-  return pisoCam[camada] ? ui_size_text(ESTILOS[style].corpo, escCam) : ESTILOS[style].corpo;
+  float body = ESTILOS[style].corpo;
+  // Subtitles, code, numerals and the exact New Episode face are exempt.
+  int fixed = (style >= TXT_LEG_50 && style <= TXT_LEG_300) ||
+    style == TXT_RANK || style == TXT_RANK_GRANDE || style == TXT_RELEASE_FIXED ||
+    ESTILOS[style].peso == PESO_MONO_R || ESTILOS[style].peso == PESO_MONO_B;
+  if (txt_tv_ampliacao_ativa() && !fixed)
+    body *= (body <= 28 && style != TXT_DET_BOTAO && style != TXT_BODY &&
+             style != TXT_CW_TITULO && style != TXT_TV_ROTULO) ? 1.17f : 1.12f;
+  return pisoCam[camada] ? ui_size_text(body, escCam) : body;
 }
 
 // RESERVA PARA O QUE A INTER NAO TEM.
@@ -1305,7 +1327,7 @@ static void abrirEstiloCamada(TxtFamilia familia, int i) {
 static void fecharCamadaAmpliada(int k) {
   char pre[16];
   size_t np;
-  if (k <= 0 || k >= TXT_NCAM) return;
+  if (k < 0 || k >= TXT_NCAM) return;
   importadasFechar(k);
   for (int f = 0; f < TXT_FAMILIA_N; f++)
     for (int i = 0; i < TXT_NFONTES; i++) {
@@ -1339,6 +1361,18 @@ static void fecharCamadaAmpliada(int k) {
     }
   escCamSlot[k] = 0.0f;
   fdEsquecer();
+}
+
+// Only a device-mode transition invalidates fonts; steady frames keep every cache.
+static void tvModoAtualizar(void) {
+  static int previous = -1;
+  int current = txt_tv_ampliacao_ativa();
+  if (previous >= 0 && current != previous) {
+    limparCacheTexto();
+    for (int k = 0; k < TXT_NCAM; k++) fecharCamadaAmpliada(k);
+    arabeBoldFechar();
+  }
+  previous = current;
 }
 
 // Qual camada vale agora: a casa do fator do gfx (gfx_escala). Barata — uma

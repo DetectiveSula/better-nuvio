@@ -12,12 +12,14 @@
 //   - familia_app.c already asked only for eligible profiles (row on, viewer not
 //     a child, target opted in, no PIN, not child).
 // Logs: profile number, row counts, HTTP status and the 8-char fingerprint only.
+#define NV_DUBLE_SESSAO
 #include "familia.h"
 #include "nuvem.h"
 #include "sessao.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "perfisessao.h"
 
 #define FAM_PROGRESSO_LIMITE 481   // = syncprog SP_MAX (PROG_MAX + 1)
 #define FAM_VISTOS_PAGINA    900   // = CONTALIB_VISTO_PAGINA, first page only
@@ -76,6 +78,33 @@ static int buscarConta(int perfil, FamAtividade *out, int max, void *u) {
   return k;
 }
 
+// "Share with Family" do perfil, da conta: o blob de ajustes que ELE sincroniza
+// (a mesma RPC que sync.c usa para o perfil ativo, com o p_profile_id do outro).
+// So leitura. -1 = sem resposta util (fica o que este aparelho sabe).
+static int partilhaConta(int perfil) {
+  char usuario[80], jwt[3000], fp[9], corpo[96];
+  char *r;
+  int st = 0, v;
+  if (perfil <= 0 || !sessao_logada()) return -1;
+  NvPerfilSessao sessao = nv_perfil_sessao_ler();
+  if (!sessao_identidade_local_copiar(usuario, sizeof usuario, jwt, sizeof jwt)) return -1;
+  sessao_impressao(usuario, fp);
+  memset(jwt, 0, sizeof jwt);
+  if (!familia_rede_conta_permitida(fp) || !sessao_token_copiar(jwt, sizeof jwt)) return -1;
+  snprintf(corpo, sizeof corpo, "{\"p_profile_id\":%d,\"p_platform\":\"better_nuvio\"}", perfil);
+  r = nuvem_rpc_com("sync_pull_profile_settings_blob", corpo, jwt, &st);
+  memset(jwt, 0, sizeof jwt);
+  v = r && st >= 200 && st < 300 ? familia_ler_partilha_conta(r) : -1;
+  char agora[80], j2[3000];
+  if (!nv_perfil_sessao_atual(sessao) ||
+      !sessao_identidade_local_copiar(agora, sizeof agora, j2, sizeof j2) || strcmp(usuario, agora)) v = -1;
+  memset(j2, 0, sizeof j2);
+  printf("[familia] conta %s perfil %d: partilha na conta %d (HTTP %d)\n", fp, perfil, v, st);
+  free(r);
+  return v;
+}
+
 void familia_rede_registrar(void) {
   familia_definir_busca(buscarConta, NULL);
+  familia_definir_partilha_conta(partilhaConta);
 }

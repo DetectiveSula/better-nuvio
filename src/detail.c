@@ -2730,6 +2730,9 @@ static int temExplorar(void) {
 // na ilha do circular "..." (detmais.h), o ULTIMO da linha. Ele so existe
 // quando ha ao menos uma delas — senao seria um botao que abre nada.
 static void maisDisponiveis(int d[DMAIS_N]) {
+  d[DMAIS_ASSISTIDO] = !ehSerie();
+  d[DMAIS_FONTES] = 1;
+  detmais_assistido(cat_visto(cat_item(idx)));
   d[DMAIS_TRAILER] = temTrailer();
   d[DMAIS_EXPLORAR] = temExplorar();
   d[DMAIS_ARTE] = temArte();
@@ -2744,7 +2747,7 @@ static int temMais(void) {
   return 0;
 }
 static int nBotoesTodos(void) {
-  return (ehSerie() ? 3 : 4) + (temInicio() ? 1 : 0) + (temLembrar() ? 1 : 0)
+  return 2 + (temInicio() ? 1 : 0) + (temLembrar() ? 1 : 0)
          + (temMais() ? 1 : 0);
 }
 
@@ -2755,7 +2758,7 @@ static int acoesAgrupadas(void) {
 }
 
 static int nBotoes(void) {
-  return acoesAgrupadas() && !maisAcoes ? 2 + (temInicio() ? 1 : 0) : nBotoesTodos();
+  return nBotoesTodos();
 }
 
 // Que ACAO esta na posicao `n` da linha. As acoes tem numeros fixos (0
@@ -2780,20 +2783,11 @@ static int acaoEm(int n) {
     if (n == 1) return ACAO_LISTA;
     n--;
   }
-  // O "Lembrar-me" e o SEGUNDO botao de texto, e o desconto vem antes da conta
-  // dos circulares — pela mesma razao que o de temInicio: sem ele a posicao de
-  // um circular escorregaria e o OK dispararia a acao do vizinho.
   if (temLembrar()) {
     if (n == 1) return ACAO_LEMBRAR;
     n--;
   }
-  if (acoesAgrupadas() && n > 0) n++; // skip the list action already used as group anchor
-  // O "..." E O ULTIMO DA LINHA e a conferencia vem ANTES do salto da serie:
-  // com 3 circulares numa serie, a ultima posicao e n == 3, e a regra de
-  // baixo devolveria 4 — que e ACAO_INICIO, o botao de texto.
-  if (temMais() && n == (ehSerie() ? 3 : 4)) return ACAO_MAIS;
-  if (n >= 2 && ehSerie()) return n + 1;   // serie pula o olho
-  return n;
+  return !acoesAgrupadas() && n == 1 ? ACAO_LISTA : ACAO_MAIS;
 }
 
 // Toca o trailer `k` em TELA CHEIA (o OK numa miniatura da fileira e o botao
@@ -2952,7 +2946,13 @@ static void abrirCredito(void) {
 // O QUE A ILHA "MAIS OPCOES" ESCOLHEU (detmais.h). Eram os ramos dos quatro
 // circulares que sairam da linha; o comportamento de cada um e o mesmo.
 static void executarMais(int dm) {
-  if (dm == DMAIS_SINOPSE) {
+  if (dm == DMAIS_ASSISTIDO) {
+    const CatItem *ci = cat_item(idx);
+    pedAssistido = 1;
+    snprintf(pedAssistidoId, sizeof pedAssistidoId, "%s", ci ? ci->imdb : "");
+  } else if (dm == DMAIS_FONTES) {
+    pedFontes = 1;
+  } else if (dm == DMAIS_SINOPSE) {
     const CatItem *ci = cat_item(idx);
     sinopse_abrir(ci ? ci->titulo : "", sinopseDe(idx));
   } else if (dm == DMAIS_TRAILER) {
@@ -5189,8 +5189,8 @@ static void heroWeb(float a, float desloc) {
       if (elapsed > 80) elapsed = 80;
       if (revealIdx != idx) { reveal = revealVelocity = 0; revealIdx = idx; }
       revealTick = now;
-      reveal = ajustes_animacoes_reduzidas() ? (float)maisAcoes :
-        anim_mola2(&revealVelocity,reveal,maisAcoes ? 1.0f : 0.0f,elapsed*.001f,16.0f);
+      reveal = ajustes_animacoes_reduzidas() ? 1.0f :
+        anim_mola2(&revealVelocity,reveal,1.0f,elapsed*.001f,16.0f);
       float progress = anim_clamp(reveal,0,1);
       int first = nb;
       float ext = nivel == 0 && botao == first ? det_foco_extra(NV_DETW2_CIRC, NV_DETW2_FOCO_SY) : 0.0f;
@@ -5215,7 +5215,7 @@ static void heroWeb(float a, float desloc) {
           desenhaLembrete(rc,ci && agenda_lembrete(ci->imdb),selected,a*stagger);
         else desenhaBotao(rc,NULL,action,selected,a*stagger);
         if (action == ACAO_MAIS) maisAncora = rc;
-        if (maisAcoes && a > .3f && stagger > .85f)
+        if (a > .3f && stagger > .85f)
           ponteiro_alvo(rc.x,rc.y,rc.w,rc.h,ponteiroDetalhe,NULL,-1,j);
       }
       desenhaBotao(anchor,NULL,ACAO_LISTA,nivel == 0 && botao == first,a);

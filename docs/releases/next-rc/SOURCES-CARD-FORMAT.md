@@ -1,0 +1,11 @@
+# Sources cards — reference format
+
+VOD sources now use the requested three-line card hierarchy: bold resolution and service, right-aligned size, release title/language/scraper subtitle, then codec, one dynamic-range label and cache state. Sizes below 1 GB use MB. Confirmed Cached status uses the existing lightning icon and green text; unknown, uncached and error states remain distinct. Release title text is display-only, never identity proof, and it is not replaced with the selected show's title.
+
+Cards use opaque charcoal fills with a subtle focused outline. They share the existing cached glass sheet; no per-card blur, new render target or network request was introduced. The selected episode header, recommendation pinning, verified duplicate expansion, Info details, Filters and live-TV actions remain. Failed sources no longer receive a Now Playing label from their stale selected-source index.
+
+Local actual-renderer checks pass under UBSan: service/size/language formatting, keyboard navigation, recommendation order, identity filtering, duplicate expansion/collapse, fixed row geometry, cached idle projection, Info, nested Filters/Back and live TV. In the 120-frame synthetic three-card comparison, the new format uses 54 primitives/frame versus 42 for the immediately preceding compact layout. These are additional flat fills/text/icon primitives for the requested appearance, not extra blur passes. Glass captures remain 0.392/frame in both, including the fixture's animated background; 1,080,000 surrounding pixels remain identical. No Samsung frame-time improvement or hardware validation is claimed.
+
+The Android Debug APK is built from a frozen source snapshot, including prior playback, source identity, duplicate-alias and codec improvements while excluding the separate chat's in-progress TV typography/Home/tag refinements. It retains the isolated space.nuvio.nativelegacy.strictdebug identity and is installed in place in BlueStacks, preserving data. No Samsung package, TV installation, commit, push or release is part of this formatting change.
+
+Artifacts and reproducible fixture output are in build/sources-card-format. The pre-format source snapshot is compact-baseline.c; set SOURCE_MENU_BASELINE to that file when rerunning tests/sources_menu.sh.

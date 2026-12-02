@@ -28,6 +28,22 @@ int layout_modo_resolver(int preferencia, int automaticoMobile);
 void layout_tela_definir(int width, int height);
 void layout_modo_definir(int mobile);
 int layout_modo_mobile(void);
+// Readability belongs to TV devices in TV mode. Desktop previews stay exact.
+static inline int layout_tv_readability(void) {
+#ifdef NV_TV_READABILITY_TEST
+  return !layout_modo_mobile();
+#elif defined(NV_ANDROID)
+  extern int android_interface_mobile_auto(void);
+  return !android_interface_mobile_auto() && !layout_modo_mobile();
+#elif defined(__EMSCRIPTEN__)
+  extern int layout_tv_web_device(void);
+  return layout_tv_web_device() && !layout_modo_mobile();
+#elif defined(NV_TPK) || defined(NV_WEBOS)
+  return !layout_modo_mobile();
+#else
+  return 0;
+#endif
+}
 
 // O shell legacy usa uma rail de 72dp (144px no canvas 1080p) e inicia o
 // conteúdo 104px depois dela, como no CSS .home-main + --home-content-start.

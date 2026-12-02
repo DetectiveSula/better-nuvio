@@ -84,7 +84,7 @@ static inline int nv_sid_id(const NvStreamIdentity *target, const char *id, int 
 static inline int nv_sid_object(const char *obj, const NvStreamIdentity *target, int metadata, int depth) {
   const char *p = obj + 1, *v;
   char key[64], seen[4][192] = {{0}};
-  if (depth > 3) return 0;
+  if (depth > 8) return 0;
   while (nv_sid_next(&p, key, sizeof key, &v)) {
     int kind = -1, video = 0;
     if (!strcmp(key, "contentId") || !strcmp(key, "content_id")) kind = 0;
@@ -104,6 +104,19 @@ static inline int nv_sid_object(const char *obj, const NvStreamIdentity *target,
       if (seen[kind][0] && strcmp(seen[kind], id)) return 0;
       snprintf(seen[kind], sizeof seen[kind], "%s", id);
       if (!nv_sid_id(target, id, video)) return 0;
+    } else if (!strcmp(key,"seasons") || !strcmp(key,"episodes")) {
+      if (!strncmp(v,"null",4)) continue;
+      if (*v!='[') return 0;
+      int wanted=!strcmp(key,"seasons")?target->season:target->episode;
+      const char *a=nv_sid_space(v+1);int count=0,found=0;
+      while(*a!=']') {
+        int number;if(!nv_sid_number(a,&number))return 0;
+        if(!strcmp(target->type,"movie")&&number>0)return 0;
+        count++;found|=number==wanted;
+        a=nv_sid_space(nv_sid_end(a));
+        if(*a==',')a=nv_sid_space(a+1);else if(*a!=']')return 0;
+      }
+      if(wanted>0&&count&&!found)return 0;
     } else if (!strcmp(key, "season") || !strcmp(key, "episode")) {
       if (!strncmp(v, "null", 4)) continue;
       int number, season = !strcmp(key, "season");
@@ -111,11 +124,19 @@ static inline int nv_sid_object(const char *obj, const NvStreamIdentity *target,
       if (!strcmp(target->type, "movie") && number > 0) return 0;
       if (target->episode > 0 && (!season || target->season >= 0) &&
           number != (season ? target->season : target->episode)) return 0;
-    } else if (!strcmp(key, "type") || !strcmp(key, "contentType") || !strcmp(key, "content_type")) {
+    } else if (!strcmp(key, "type") || !strcmp(key, "contentType") || !strcmp(key, "content_type") || !strcmp(key, "mediaType")) {
       char type[32] = "";
       if (!nv_sid_text(v, type, sizeof type)) return 0;
-      if (!strcmp(type, "show") || !strcmp(type, "tv")) strcpy(type, "series");
+      if (!strcmp(type,"film")) strcpy(type,"movie");
+      if (!strcmp(type, "show") || !strcmp(type, "tv") || !strcmp(type,"episode")) strcpy(type, "series");
       if ((!strcmp(type, "movie") || !strcmp(type, "series")) && strcmp(type, target->type)) return 0;
+    } else if (!strcmp(key, "streamData") || !strcmp(key, "clientResolve") ||
+               !strcmp(key, "stream") || !strcmp(key, "raw") ||
+               !strcmp(key, "parsed") || !strcmp(key, "parsedFile")) {
+      // AIO transport/release objects may assert content IDs, type or episode.
+      // Their plain `id` remains an opaque stream key, never a content ID.
+      if (!strncmp(v, "null", 4)) continue;
+      if (*v == '{' && !nv_sid_object(v, target, 0, depth + 1)) return 0;
     } else if (!strcmp(key, "meta") || !strcmp(key, "metadata") || !strcmp(key, "ids")) {
       if (!strncmp(v, "null", 4)) continue;
       if (*v != '{' || !nv_sid_object(v, target, 1, depth + 1)) return 0;

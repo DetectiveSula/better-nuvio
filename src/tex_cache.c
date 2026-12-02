@@ -183,6 +183,7 @@ typedef struct {
   // PRETO (acromatico, variante errada do TMDB) de logo de MARCA escuro mas
   // colorido (vermelho, vinho), que deve passar intacto.
   int croma;
+  unsigned char logo; // Stable role: small title logos outlive cold backdrop churn.
   // DESVIO da luminancia dos pixels opacos, MAIS UM (0 = ainda nao medido; o
   // memset do slot zera tudo e zero nao pode ser "tom unico"). Separa a MARCA
   // de uma cor so (silhueta branca, preta, vermelha) do logo em AZULEJO — um
@@ -1398,9 +1399,9 @@ static int slotLivreSemTeto(void) {
 static int tetoDoHeroi(void);
 static int ehHero(const Item *it) {
   int t = tetoDoHeroi();
-  return it->limite >= (t < NV_TEX_HERO_LARG_MAX ? t : NV_TEX_HERO_LARG_MAX);
+  return !it->logo && it->limite >= (t < NV_TEX_HERO_LARG_MAX ? t : NV_TEX_HERO_LARG_MAX);
 }
-static int dePassagem(const Item *it) { return it->passageiro || ehHero(it); }
+static int dePassagem(const Item *it) { return !it->logo && (it->passageiro || ehHero(it)); }
 
 static int despejar(int forcar) {
   int melhor = -1; unsigned long menor = ~0UL;
@@ -1416,7 +1417,11 @@ static int despejar(int forcar) {
     if (itens[i].estado != PRONTO || residente(&itens[i])) continue;
     if (quente(&itens[i])) { if (frio) continue; }
     else if (!frio) { frio = 1; melhor = -1; menor = ~0UL; }
-    if (melhor < 0 || distancia(&itens[i]) > distancia(&itens[melhor]) ||
+    // Prefer a cold poster/backdrop before discarding a successfully loaded
+    // title logo. Logos remain bounded by the same byte/slot budgets.
+    if (melhor >= 0 && itens[i].logo && !itens[melhor].logo) continue;
+    if (melhor < 0 || (!itens[i].logo && itens[melhor].logo) ||
+        distancia(&itens[i]) > distancia(&itens[melhor]) ||
         (distancia(&itens[i]) == distancia(&itens[melhor]) && itens[i].uso < menor)) {
       menor = itens[i].uso; melhor = i;
     }
@@ -4742,6 +4747,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     return 0;
   }
   if (i >= 0) {
+    if (pedidoLogo) itens[i].logo=1;
     itens[i].ultimoQuadro = quadroAtual;
     itens[i].lookahead = 0;
     itens[i].ultimoPedido = SDL_GetTicks();
@@ -4806,10 +4812,12 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // duas ou tres vezes (o cinza entre uma versao e outra). Promover so
     // quando o pedido e ao menos um quarto maior: o card (928) que vira hero
     // (1920) continua promovendo; o foco e a animacao, nao.
+    // Logos need a real 2x size jump. Focus/entry animation requests must not
+    // repeatedly decode/upload the same PNG; an existing texture always serves.
     if (itens[i].estado == PRONTO &&
         ((pedidoPalco && itens[i].w > limite) ||
          (itens[i].tetoUsado < limite &&
-          limite >= itens[i].tetoUsado + itens[i].tetoUsado / 4 &&
+          limite >= itens[i].tetoUsado + itens[i].tetoUsado / (pedidoLogo ? 1 : 4) &&
           (itens[i].fonteW <= 0 || itens[i].fonteW > itens[i].w)))) {
       if (itens[i].localDireto) {
         itens[i].estado = PENDENTE;
@@ -4840,7 +4848,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     // receberia essa miniatura esticada a 1920 — um borrao de tela cheia por
     // ~100 ms a cada troca — em vez de esperar a grande, que e o que o
     // crossfade dele ja sabe fazer.
-    saida = (itens[i].estado == PRONTO || itens[i].w * 2 >= limite || aceitaMenor)
+    saida = (itens[i].estado == PRONTO || itens[i].w * 2 >= limite || aceitaMenor || pedidoLogo)
               ? itens[i].tex : 0;
     // A larger Current/Detail cache entry must finish resizing before Stage uses it.
     if (pedidoPalco && itens[i].w > limite) saida = 0;
@@ -4870,6 +4878,7 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
       itens[novo].ultimoQuadro = quadroAtual;
       itens[novo].ultimoPedido = SDL_GetTicks();
       itens[novo].urgente = urgente;
+      itens[novo].logo = pedidoLogo != 0;
       itens[novo].passageiro = passageiro || pedidoFora == 3 ? 1 : 0;
       itens[novo].localDireto = caminhoLocal(caminho);
 #ifdef NV_TEX_POLITICA_TPK
@@ -5089,6 +5098,7 @@ GLuint tex_obter_larg_qualquer(const char *caminho, float largLayout) {
 // arte de card, esperava 0,5 a 0,85 s atras de cartazes e fundos de fileira
 // (fila-rede wait=..., urgente=0) antes de comecar a baixar; o decode (dois
 // fios, fundos de 3840x2160 de 300-500 ms) e a mesma fila. Nivel 2 fura as duas.
+
 GLuint tex_obter_logo_larg(const char *caminho, float largLayout) {
   GLuint t;
   pedidoLogo = 1;
@@ -5342,7 +5352,8 @@ int tex_marca_escura(const char *caminho) {
   // lum < 0 e "ainda nao medi": responde NAO, para nao tingir arte que ainda
   // vai chegar. Errar para o lado de nao mexer.
   if (i >= 0 && itens[i].tex && itens[i].lum >= 0)
-    r = (itens[i].lum < NV_LOGO_LUM_MIN && itens[i].croma < NV_LOGO_CROMA_MAX);
+    r = (itens[i].lum < NV_LOGO_LUM_MIN && itens[i].croma < NV_LOGO_CROMA_MAX &&
+         itens[i].desvio1 > 0 && itens[i].desvio1 - 1 <= NV_LOGO_TOM_UNICO_DESVIO);
   SDL_UnlockMutex(mtx);
   return r;
 }

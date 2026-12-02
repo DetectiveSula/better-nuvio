@@ -58,9 +58,9 @@ TxtEstilo sinopse_estilo(TxtEstilo original) {
 }
 float sinopse_entrelinha(TxtEstilo original, float leading) {
   int n = corpoOriginal(original);
-  if (!ajustes_sinopse_tamanho()) return leading;
-  if (original == TXT_HERO_SIN) return 32.0f;
-  return n ? leading * (float)corpo(original) / (float)n : leading;
+  if (!ajustes_sinopse_tamanho()) return leading * (txt_tv_ampliacao_ativa() ? 1.10f : 1.0f);
+  if (original == TXT_HERO_SIN) return 32.0f * (txt_tv_ampliacao_ativa() ? 1.10f : 1.0f);
+  return (n ? leading * (float)corpo(original) / (float)n : leading) * (txt_tv_ampliacao_ativa() ? 1.10f : 1.0f);
 }
 int sinopse_linhas(TxtEstilo original, float leading, int maxLinhas) {
   if (!ajustes_sinopse_tamanho() || original == TXT_HERO_SIN) return maxLinhas;
@@ -78,7 +78,7 @@ float sinopse_bloco_corta(TxtEstilo original, const char *texto, int r, int g, i
 float sinopse_bloco(TxtEstilo original, const char *texto, int r, int g, int b,
                     float x, float y, float larg, float leading, float alpha, int maxLinhas) {
   if (!ajustes_sinopse_tamanho())
-    return txt_bloco(original, texto, r, g, b, x, y, larg, leading, alpha, maxLinhas);
+    return txt_bloco(original, texto, r, g, b, x, y, larg, sinopse_entrelinha(original, leading), alpha, maxLinhas);
   return sinopse_bloco_corta(original, texto, r, g, b, x, y, larg, leading, alpha, maxLinhas);
 }
 

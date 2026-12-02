@@ -8058,6 +8058,13 @@ static void homeResidencia(void) {
         (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO) ? 3 : deitado), r);
       // Expanded cards may have a second cached landscape variant.
       if (!deitado && tipo!=FILEIRA_CATALOGOS) tex_residencia_marcar(homeArteFileira(r,c,1), r);
+      // Logos belong to the same bounded row neighbourhood as their artwork.
+      // Keep already-loaded entries through row transitions; this does no fetch.
+      if (abs(r - foco.fileira) <= tex_residencia_fileiras()) {
+        const CatItem *ci = cat_item(fileiraItemIndice(&fileiras[r], c));
+        const char *logo = ci ? artehero_logo_sessao_larg(ci, lw * .65f) : NULL;
+        tex_residencia_marcar(logo, r);
+      }
     }
   }
 }

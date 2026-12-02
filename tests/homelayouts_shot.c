@@ -245,6 +245,7 @@ int main(int argc, char **argv) {
     gfx_definir_efeitos_minimos(e >= 2);
   }
   assert(txt_iniciar("deploy/app", 1));
+  txt_tv_ampliar(0); // Home/Details use original typography.
   tex_iniciar(192);
   gfx_borrao_iniciar(480, 270);
   artehero_definir_falhou(tex_falhou);

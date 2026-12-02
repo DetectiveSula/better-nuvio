@@ -496,6 +496,7 @@ int main(int argc, char **argv) {
   assert(gfx_iniciar());
   { char ic[1024]; if (realpath("deploy/app/art", ic)) gfx_icones_dir(ic); }
   assert(txt_iniciar("deploy/app", 1));
+  txt_tv_ampliar(0); // Home/Details use original typography.
   tex_iniciar(16);
   ajustes_iniciar();
   dados_iniciar("deploy/app/art");
@@ -700,6 +701,12 @@ int main(int argc, char **argv) {
       maisAcoes = 1; botao = nBotoesTodos() - 1;
       for (k = 0; k < 30; k++) { quadros(1); SDL_Delay(16); }
       maisDisponiveis(d);
+      assert(d[DMAIS_FONTES] && d[DMAIS_ASSISTIDO] == !serie);
+      for (int actionIndex = 0; actionIndex < nBotoesTodos(); actionIndex++) {
+        assert(acaoEm(actionIndex) != ACAO_ASSISTIDO);
+        assert(acaoEm(actionIndex) != ACAO_FONTES);
+      }
+      assert(acaoEm(nBotoesTodos()-1) == ACAO_MAIS);
       detmais_abrir(d);
       { SDL_Event e; memset(&e, 0, sizeof e);
         e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_DOWN; detail_evento(&e); }
@@ -707,6 +714,14 @@ int main(int argc, char **argv) {
       quadros(4);
       gravar(serie ? "serie-mais" : "filme-mais");
       detmais_zerar();
+      executarMais(DMAIS_FONTES); assert(detail_pediu_fontes());
+      if (!serie) {
+        executarMais(DMAIS_ASSISTIDO); assert(detail_pediu_assistido());
+        executarMais(DMAIS_ASSISTIDO); idx = 0;
+        assert(!detail_pediu_assistido()); // a late action cannot mark a new title
+        idx = 1;
+      }
+      puts("PASS Details: retained actions, menu Sources/Watched and stale-title guard");
     }
   }
   // A ILHA DE AMIGOS em foco e a lista que o OK abre (06/10/2026).

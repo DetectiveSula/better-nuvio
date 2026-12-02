@@ -23,10 +23,11 @@
 #include "gfx.h"
 
 // Ordem FIXA das linhas (a do uso: o trailer e o que mais se procura).
-enum { DMAIS_TRAILER = 0, DMAIS_EXPLORAR, DMAIS_ARTE, DMAIS_RECOMENDAR, DMAIS_SINOPSE, DMAIS_N };
+enum { DMAIS_TRAILER = 0, DMAIS_EXPLORAR, DMAIS_ARTE, DMAIS_RECOMENDAR, DMAIS_SINOPSE, DMAIS_ASSISTIDO, DMAIS_FONTES, DMAIS_N };
 
 // Abre com as acoes que existem neste titulo (`disp[i]` != 0), foco na
 // primeira. Sem nenhuma disponivel, nao abre.
+void detmais_assistido(int visto);
 void detmais_abrir(const int disp[DMAIS_N]);
 void detmais_fechar(void);
 // Fecha sem animar (a pagina abriu outro titulo).

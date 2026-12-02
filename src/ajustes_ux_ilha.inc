@@ -64,7 +64,7 @@ static float aj2Meta(const char *k, const char *v, float x, float y, float w, fl
   TxtLinha lk = ajTxt(TXT_V3_INSP, k);
   TxtLinha lv = ajTxtC(TXT_V3_INSP, v, w - lk.w - 24);
   gfx_cor((GfxRect){ x, y, w, 1 }, 0, 1, 1, 1, 0.07f * a);
-  txt_desenhar_alpha(lk, x, y + 14 + (29 - lk.h) * 0.5f, 0.45f * a);
+  txt_desenhar_alpha(lk, x, y + 14 + (29 - lk.h) * 0.5f, 0.65f * a);
   txt_desenhar_alpha(lv, x + w - lv.w, y + 14 + (29 - lv.h) * 0.5f, 0.85f * a);
   return 14 + 29 + 14;
 }
@@ -73,7 +73,7 @@ static float aj2MetaRecomendado(const char *v, float x, float y, float w, float 
   TxtLinha lk = ajTxt(TXT_V3_INSP, "Recomendado");
   TxtLinha lv = ajTxtC(TXT_V3_INSP, v, w - lk.w - 60);
   gfx_cor((GfxRect){ x, y, w, 1 }, 0, 1, 1, 1, 0.07f * a);
-  txt_desenhar_alpha(lk, x, y + 14 + (29 - lk.h) * 0.5f, 0.45f * a);
+  txt_desenhar_alpha(lk, x, y + 14 + (29 - lk.h) * 0.5f, 0.65f * a);
   txt_desenhar_alpha(lv, x + w - lv.w - 34, y + 14 + (29 - lv.h) * 0.5f, 0.85f * a);
   { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_icone((GfxRect){ x + w - 24, y + 14 + 2.5f, 24, 24 }, "aj_check", 0.55f + 0.45f * ar, 0.55f + 0.45f * ag, 0.55f + 0.45f * ab, a); }
@@ -86,7 +86,7 @@ static float aj2MetaCusto(int op, float x, float y, float w, float a) {
   TxtLinha lk = ajTxt(TXT_V3_INSP, "Custo");
   TxtLinha lv = ajTxtC(TXT_V3_INSP, ajCustoTexto(c), w - lk.w - 70);
   gfx_cor((GfxRect){ x, y, w, 1 }, 0, 1, 1, 1, 0.07f * a);
-  txt_desenhar_alpha(lk, x, y + 14 + (29 - lk.h) * 0.5f, 0.45f * a);
+  txt_desenhar_alpha(lk, x, y + 14 + (29 - lk.h) * 0.5f, 0.65f * a);
   txt_desenhar_alpha(lv, x + w - lv.w, y + 14 + (29 - lv.h) * 0.5f, 0.85f * a);
   ajIcone(ic, x + w - lv.w - 34, y + 14 + 2.5f, 24, 0.7f * a);
   return 14 + 29 + 14;
@@ -320,7 +320,7 @@ static void ajDesenharMais(int item, float y, float f, float a) {
   aj2Chevron(xDir, yc, (f > 0.5f ? 0.7f : 0.32f) * aTx);
   x = xDir - 22.0f - 12.0f;
   v = ajTxtC(TXT_V2_24, aberto ? i18n("Esconder") : resumo, x - (ln.x + 58.0f + r.w + 40.0f));
-  txt_desenhar_alpha(v, x - v.w, yc - v.h * 0.5f, (f > 0.5f ? 0.75f : 0.45f) * aTx);
+  txt_desenhar_alpha(v, x - v.w, yc - v.h * 0.5f, (f > 0.5f ? 0.85f : 0.65f) * aTx);
 }
 
 static float ajAlturaItem(int i) {
@@ -348,7 +348,7 @@ static float ajMascara(float yc, float topo, float base) {
 static float aj2Cabecalho(GfxRect fr, const char *kick, const char *titulo, const char *sub,
                           float reservaDir, float a) {
   float x = fr.x + 50.0f, y = fr.y + 42.0f;
-  ajCaps(TXT_V2_KICK, kick, 2.52f, x, y + (21.8f - 19.0f * 1.21f) * 0.5f, 0.45f * a);
+  ajCaps(TXT_V2_KICK, kick, 2.52f, x, y + (21.8f - 19.0f * 1.21f) * 0.5f, 0.65f * a);
   y += 21.8f + 4.0f;
   { TxtLinha t = ajTxtC(TXT_V2_TIT, titulo, fr.w - 96.0f - reservaDir);
     txt_desenhar_alpha(t, x, y + (62.9f - t.h) * 0.5f, a); }
@@ -466,10 +466,10 @@ static void ajDesenharFolha(void) {
 }
 
 // --- MODAIS ----------------------------------------------------------------------
-// Atras do modal a tela RECUA: as ilhas a 16% e um veu preto de 40% (42% no
-// solido) por cima de tudo. O modal e uma ilha centrada com o miolo a 86%.
+// Behind the modal, the existing veil dims glass pages by 52% (solid: 42%).
+// The centred island uses the shared modal material.
 static void ajVeuModal(void) {
-  gfx_cor((GfxRect){ 0, 0, NV_VTELA_W, NV_VTELA_H }, 0, 0, 0, 0, ajVid() ? 0.40f : 0.42f);
+  gfx_cor((GfxRect){ 0, 0, NV_VTELA_W, NV_VTELA_H }, 0, 0, 0, 0, ajVid() ? 0.52f : 0.42f);
 }
 // Botao pilula 60 (21/600): o focado cheio no acento, o outro neutro 8%.
 static float ajBotao(const char *rot, const char *icone, float x, float y, int foco, float a) {

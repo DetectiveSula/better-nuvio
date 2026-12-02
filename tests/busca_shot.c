@@ -26,7 +26,9 @@
 static SDL_Window *janela;
 
 // TMDB de mentira (spotpessoa_teste): as tres pessoas do mockup, sem rede.
+static int personRequests;
 static char *tmdbFalso(const char *url) {
+  personRequests++;
   static const char *j =
     "{\"results\":["
     "{\"id\":3894,\"name\":\"Christian Bale\",\"profile_path\":\"/a.jpg\",\"known_for\":[{\"id\":155,\"media_type\":\"movie\",\"title\":\"The Dark Knight\"},{\"id\":1124,\"media_type\":\"movie\",\"title\":\"The Prestige\"}]},"
@@ -185,7 +187,7 @@ int main(int argc, char **argv) {
     tecla(SDLK_RETURN);                            /* cirilico */
     snprintf(nome, sizeof nome, "%s-cirilico.bmp", saida);
     captura(nome);
-    for (i = 0; i < 3; i++) tecla(SDLK_LEFT);      /* espaco (coluna 0) */
+    for (i = 0; i < 2; i++) tecla(SDLK_LEFT);      /* espaco (coluna 0) */
     for (i = 0; i < 7; i++) tecla(SDLK_UP);        /* primeira fileira: "а" */
     tecla(SDLK_RETURN);                            /* а */
     tecla(SDLK_RIGHT); tecla(SDLK_RETURN);         /* б */
@@ -258,39 +260,28 @@ int main(int argc, char **argv) {
   tecla(SDLK_DOWN); tecla(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-resultados-foco2.bmp", saida);
   capturaEm(nome, 500);
-  // PESSOAS: a fileira entra logo depois da primeira de titulos; OK devolve o
-  // mesmo pedido que o Spotlight devolve (SPOT_PESSOA).
-  tecla(SDLK_DOWN);
-  snprintf(nome, sizeof nome, "%s-pessoas-foco.bmp", saida);
-  capturaEm(nome, 500);
-  tecla(SDLK_RIGHT);
-  snprintf(nome, sizeof nome, "%s-pessoas-foco2.bmp", saida);
-  capturaEm(nome, 500);
-  tecla(SDLK_RETURN);
-  { SpotPedido pp;
-    assert(busca_pediu_pessoa(&pp));
-    assert(pp.tipo == SPOT_PESSOA && pp.indice < 0 && pp.tmdb == 1245);
-    assert(pp.tituloTmdb == 24428 && !strcmp(pp.tituloTipo, "movie"));
-    assert(!strcmp(pp.nome, "Scarlett Johansson"));
-    assert(!busca_pediu_pessoa(&pp)); }
+  // Person results are excluded even when a person provider is available.
+  { SpotPedido pp; assert(!busca_pediu_pessoa(&pp)); }
   // FILTER TABS (mock-up): up to the tabs, Movies, OK -> only movies remain;
   // the counts stay those of all results; All brings everything back.
   { int f0, s0, p0, a, f, s, p, i;
     busca_teste_tipos(&f0, &s0, &p0, &a);
-    assert(a == 0 && p0 == 3);
+    assert(a == 0 && p0 == 0);
     for (i = 0; i < 6; i++) tecla(SDLK_UP);        /* people -> titles -> banner -> tabs */
     tecla(SDLK_RIGHT); tecla(SDLK_RETURN);          /* Movies */
     busca_teste_tipos(&f, &s, &p, &a);
     assert(a == 1 && s == 0 && p == 0 && f > 0);
     snprintf(nome, sizeof nome, "%s-abas-filmes.bmp", saida);
     capturaEm(nome, 600);
-    tecla(SDLK_RIGHT); tecla(SDLK_RIGHT); tecla(SDLK_RETURN);   /* People */
+    tecla(SDLK_RIGHT); tecla(SDLK_RETURN);   /* TV Shows */
     busca_teste_tipos(&f, &s, &p, &a);
-    assert(a == 3 && f == 0 && s == 0 && p == 3);
-    for (i = 0; i < 3; i++) tecla(SDLK_LEFT);
+    assert(a == 2 && f == 0 && s > 0 && p == 0);
+    for (i = 0; i < 2; i++) tecla(SDLK_LEFT);
     tecla(SDLK_RETURN);                              /* All */
     busca_teste_tipos(&f, &s, &p, &a);
     assert(a == 0 && f == f0 && s == s0 && p == p0); }
+  assert(personRequests == 0);
+  puts("PASS Search: movie/TV filters, zero People rows and zero person requests");
   spotpessoa_teste(NULL);
   // ANDROID (sistexto em modo de teste): CIMA da primeira fileira foca o campo,
   // direita o Falar; OK no campo chama o teclado do sistema e o texto dele

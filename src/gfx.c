@@ -3685,10 +3685,19 @@ void gfx_cartao_foco_vidro(GfxRect r, float raio, float foco, float alfa,
     gfx_brilho_topo(r, raio, 0.38f, 0.88f, 0.92f, 1.0f, 0.13f * f * alfa);
   }
 }
-// Cor do miolo do vidro: 0,16 e um degrau ACIMA do fundo escuro da pagina, e
-// nao um preto — sobre #0D0D0D um miolo preto some e so o aro sobra.
-#define VIDRO_MIOLO 0.16f
+// Neutral charcoal tint keeps the shared glass dark without flattening its frost.
+#define VIDRO_MIOLO 0.055f
 static float vidroTom(float cinza);
+// Shared charcoal-glass contrast floor. This changes uniform colours/alpha,
+// never the blur graph, texture sampling, cache ownership or animation alpha.
+static float vidroDensidade(float d) {
+  float floor = 0.78f + (ajustes_vidro_opacidade() - 0.60f) * 0.24f;
+  if (d <= 0.0f) return 0.0f;
+  if (d < 0.60f) floor *= d / 0.60f; // Preserve density-driven fades continuously.
+  if (d < floor) d = floor;
+  return d > 0.98f ? 0.98f : d;
+}
+
 // VIDRO SEM CONTORNO (dono, 29-30/09: "tirar o contorno", "bem glass mesmo").
 // O fio de 1,5 px fazia cada componente ler como caixa desenhada; a separacao
 // vem do miolo translucido e, no foco, do aro na cor do realce.
@@ -4165,11 +4174,11 @@ static void vidroAplicar(Programa *P, GfxRect r) {
 }
 
 // Tint alpha of glass over live video: low enough to see the picture through it,
-// dark enough to keep the labels readable over a bright frame. "Opacidade do
-// vidro" still scales it (k = 1 at the default 78 %).
+// dark enough for labels over a bright frame. "Opacidade do
+// vidro" still scales it.
 static float vidroVideoAlfa(void) {
   float t = ajustes_vidro_opacidade();
-  float d = 0.30f + t * 0.45f;   // 65 % at the default 78 %
+  float d = 0.72f + t * 0.20f;   // 84–90% over the unsampleable hardware video plane
   return d;}
 static int vidroSobreVideo(const float tela[4]) {
   int i, video = foscoBloq;
@@ -4277,15 +4286,15 @@ void gfx_vidro(GfxRect r, float raio, int tipo, float cinza, float dens, float a
     }
   } else {
     float c = vidroTom(cinza);
-    if (d > 1.0f) d = 1.0f;
-    if (video) d = vidroVideoAlfa();   // over video: light tint, the video shows through
-    else if (fumaca) d = d < 0.50f ? 0.50f : d > 0.86f ? 0.86f : d;   // smoked glass: tinted, see-through
-    vidPend.scrT[0] = vidPend.scrT[1] = vidPend.scrT[2] = c; vidPend.scrT[3] = vidPend.fonte ? d * 0.85f : d;
+    d = vidroDensidade(d);
+    if (video) d = vidroVideoAlfa();   // over video: translucent contrast tint
+    else if (fumaca) d = d < 0.82f ? 0.82f : d > 0.94f ? 0.94f : d;   // smoked glass: tinted, see-through
+    vidPend.scrT[0] = vidPend.scrT[1] = vidPend.scrT[2] = c; vidPend.scrT[3] = vidPend.fonte ? d * 0.96f : d;
     vidPend.scrB[0] = vidPend.scrB[1] = vidPend.scrB[2] = c; vidPend.scrB[3] = d;
   }
-  // A densidade resolvida pelo fundo: o texto #cdd3dd com contraste 4 pede
-  // luminancia <= 0,125 atras dele; tetos de 0,72 em cima e 0,82 embaixo.
-  vidPend.dens[0] = 0.125f; vidPend.dens[1] = 0.72f; vidPend.dens[2] = 0.82f; vidPend.dens[3] = 1.0f;
+  // Reuse the existing brightness solve with a darker target and higher caps.
+  // No additional samples, blur passes or framebuffer readback.
+  vidPend.dens[0] = 0.04f; vidPend.dens[1] = 0.90f; vidPend.dens[2] = 0.96f; vidPend.dens[3] = 1.0f;
   // A27 chrome: the same solve, scaled by "Opacidade do vidro" (gfx_chrome_dens).
   if (tipo == GFX_VIDRO_BARRA) gfx_chrome_dens(vidPend.dens);
   vidPend.aro = 0.14f + (contorno ? 0.0f : video ? 0.04f : 0.0f);
@@ -4460,7 +4469,7 @@ float gfx_vidro_opacidade(void) { return ajustes_vidro_opacidade() / 0.78f; }
 // escurece. So o alfa nao aparecia no vidro escuro sobre pagina escura (dono,
 // 15/10: "todos acompanhando a opacidade, visivelmente"). 78% = o tom de sempre.
 static float vidroTom(float cinza) {
-  float c = cinza + (0.78f - ajustes_vidro_opacidade()) * 0.5f;
+  float c = cinza + (0.78f - ajustes_vidro_opacidade()) * 0.16f;
   return c < 0.0f ? 0.0f : c > 1.0f ? 1.0f : c;
 }
 // A LUZ DE BORDA DE TODO VIDRO (a do player: radial-gradient(120% 80% at 22%
@@ -4474,7 +4483,7 @@ void gfx_vidro_luz(GfxRect r, float raio, float a) {
 // chapado do gfx_vidro_painel, no mesmo tom e alfa pela opacidade, com o aro e
 // a luz de borda. Barato: cabe um por fileira.
 void gfx_vidro_chip(GfxRect r, float raio, float fundo, float a) {
-  float c = vidroTom(VIDRO_MIOLO), d = fundo * gfx_vidro_opacidade(), tela[4];
+  float c = vidroTom(VIDRO_MIOLO), d = vidroDensidade(fundo * gfx_vidro_opacidade()), tela[4];
   GfxRect t = r;
   if (r.w <= 0.0f || r.h <= 0.0f || a <= 0.001f) return;
   GFX_TR_RECT(t.x, t.y, t.w, t.h);
@@ -4494,15 +4503,12 @@ float gfx_chrome_tinta(void) {
   al = 0.16f + 0.62f * t;
   return al < GFX_CHROME_TINTA_MIN ? GFX_CHROME_TINTA_MIN : al;
 }
-// k = opacidade/0.78. Below 78% the old 0.125/(k*k) raised the luma ceiling
-// (0.211 at 60%) and dropped the caps, so over white the scrim thinned and the
-// clock fell to ~1.9:1. The clear end must not go thinner than the 78% glass:
-// clamp k up to 1. Above 78% the ceiling still falls and the caps still rise,
-// so more opacity keeps adding tint. At 78% the numbers stay 0.125/0.72/0.82.
+// The same existing adaptive solve as panels, with opacity-scaled chrome caps.
+// Low opacity never weakens the contrast target; no extra sampling is added.
 void gfx_chrome_dens(float out[3]) {
   float k = gfx_vidro_opacidade();
   if (k < 1.0f) k = 1.0f;
-  out[0] = 0.125f / (k * k); out[1] = 0.72f * k; out[2] = 0.82f * k;
+  out[0] = 0.04f / (k * k); out[1] = fminf(0.98f, 0.90f * k); out[2] = fminf(0.98f, 0.96f * k);
 }
 void gfx_chrome(GfxRect r, float raio, float a) {
   if (ajustes_vidro()) { gfx_vidro(r, raio, GFX_VIDRO_BARRA, 0.0f, 0.0f, a); return; }
@@ -4510,7 +4516,7 @@ void gfx_chrome(GfxRect r, float raio, float a) {
   gfx_anel(r, raio, 1.0f, 1.0f, 1.0f, 1.0f, 0.22f * a);
 }
 void gfx_vidro_material(GfxRect r, float raio, float dens, float a) {
-  gfx_vidro(r, raio, GFX_VIDRO_PAINEL, 0.06f, dens * gfx_vidro_opacidade(), a);
+  gfx_vidro(r, raio, GFX_VIDRO_PAINEL, 0.035f, dens * gfx_vidro_opacidade(), a);
 }
 void gfx_vidro_ou_solido(GfxRect r, float raio, float dens, float a,
                          float sr, float sg, float sb, float sa) {
@@ -4608,7 +4614,7 @@ void gfx_vidro_foco(GfxRect r, float raio, float foco, float a) {
 float gfx_foco_placa_alfa(float cr, float cg, float cb) {
   // Light accents (yellow, white) get less tint so the light text keeps contrast.
   float l = 0.2126f * cr * cr + 0.7152f * cg * cg + 0.0722f * cb * cb;
-  return 0.30f - 0.16f * l;
+  return 0.38f - 0.14f * l;
 }
 int gfx_foco_placa(GfxRect r, float raio, float foco, float a) {
   float f = foco < 0.0f ? 0.0f : (foco > 1.0f ? 1.0f : foco), cr, cg, cb;
@@ -4620,9 +4626,9 @@ int gfx_foco_placa(GfxRect r, float raio, float foco, float a) {
     gfx_cor(r, raio, 0.055f + cr * tint, 0.055f + cg * tint, 0.055f + cb * tint, f * a);
     return 1;
   }
-  gfx_cor(r, raio, 1, 1, 1, 0.05f * f * a);
+  gfx_cor(r, raio, 1, 1, 1, 0.10f * f * a);
   gfx_cor(r, raio, cr, cg, cb, gfx_foco_placa_alfa(cr, cg, cb) * f * a);
-  if (!efeitosMinimos) gfx_brilho_topo(r, raio, 0.45f, 1.0f, 1.0f, 1.0f, 0.07f * f * a);
+  if (!efeitosMinimos) gfx_brilho_topo(r, raio, 0.45f, 1.0f, 1.0f, 1.0f, 0.10f * f * a);
   // The accent ring only exists with "Contorno do vidro" on (owner 21/10).
   if (ajustes_vidro_contorno()) gfx_anel(r, raio, 2.0f, cr, cg, cb, 0.90f * f * a);
   return 1;

@@ -124,6 +124,46 @@ static int validoArray(const char *json) {
   return *p == '[';
 }
 
+// Locate one direct object member; never borrow a nested/sibling's value.
+// Complete JSON syntax is validated once before this bounded traversal.
+static const char *famEspaco(const char *p) { while (*p && (unsigned char)*p <= 32) p++; return p; }
+static const char *famFimValor(const char *p) {
+  if (*p == '{' || *p == '[') return js_fim(p);
+  if (*p == '"') { for (p++; *p; p++) { if (*p == '\\' && p[1]) p++; else if (*p == '"') return p + 1; } return p; }
+  while (*p && *p != ',' && *p != '}' && *p != ']' && (unsigned char)*p > 32) p++;
+  return p;
+}
+static int famCampo(const char *obj, const char *key, const char **value, const char **end) {
+  int found = 0;
+  if (!obj || *obj != '{') return -1;
+  const char *limit = js_fim(obj), *p = famEspaco(obj + 1);
+  while (p < limit && *p != '}') {
+    char name[80]; const char *ke = famFimValor(p);
+    int named = js_cadeia(p, name, sizeof name);
+    p = famEspaco(ke); if (*p++ != ':') return -1;
+    p = famEspaco(p); const char *ve = famFimValor(p);
+    if (named && !strcmp(name, key)) {
+      if (found) return -1;
+      *value = p; *end = ve; found = 1;
+    }
+    p = famEspaco(ve); if (*p == ',') p = famEspaco(p + 1);
+  }
+  return found;
+}
+int familia_ler_partilha_conta(const char *json) {
+  const char *row, *blob, *fields, *field, *value, *end, *type, *te;
+  if (!json || !js_array_valido(json) || !(row = js_raiz_array(json)) || *row != '{' || js_prox(js_fim(row))) return -1;
+  if (famCampo(row,"settings_json",&blob,&end)!=1 || *blob!='{') return -1;
+  if (famCampo(blob,"fields",&fields,&end)!=1 || *fields!='{') return -1;
+  int exists=famCampo(fields,"familyShareActivityLocal",&field,&end);
+  if (!exists) return 0; // Existing document, absent field: default Off.
+  if (exists<0 || *field!='{' || famCampo(field,"type",&type,&te)!=1 ||
+      te-type!=6 || memcmp(type,"\"bool\"",6) || famCampo(field,"value",&value,&end)!=1) return -1;
+  if (end-value==4 && !memcmp(value,"true",4)) return 1;
+  if (end-value==5 && !memcmp(value,"false",5)) return 0;
+  return -1;
+}
+
 int familia_ler_progresso(const char *json, FamAtividade *out, int max) {
   static const char *const quando[] = { "last_watched", "last_watched_at", "updated_at" };
   const char *p;

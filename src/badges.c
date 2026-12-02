@@ -7,6 +7,7 @@
 #include "idioma.h"
 #include "idiomacod.h"
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
@@ -393,9 +394,26 @@ float marca_rotulo(TxtEstilo est, const char *rotulo, FormatoMarca f, float x, f
 }
 
 // --- SELOS DE TEXTO ----------------------------------------------------------
+void badge_fundo_info(GfxRect r, float a) {
+  gfx_cor(r, 0.5f, 0.10f, 0.11f, 0.13f, 0.85f * a);
+}
 float badge_largura(const char *texto) {
   TxtLinha l = txt_linha(TXT_CAPTION2, texto, 0, 0, 0, 255);
   return (float)l.w + BADGE_PADX * 2.0f;
+}
+// Bounded informational tags share the CW material, including Family statuses.
+float badge_info_largura(const char *texto, float maxW) {
+  TxtLinha l = txt_linha_corta(TXT_CAPTION2, texto, 235,235,235,255,
+                               fmaxf(1, maxW - BADGE_PADX * 2));
+  return l.w + BADGE_PADX * 2;
+}
+float badge_info_desenhar(float x, float y, const char *texto, float maxW, float a) {
+  TxtLinha l = txt_linha_corta(TXT_CAPTION2, texto, 235,235,235,255,
+                               fmaxf(1, maxW - BADGE_PADX * 2));
+  GfxRect r = {x,y,l.w + BADGE_PADX * 2,BADGE_H};
+  badge_fundo_info(r,a);
+  txt_desenhar_alpha(l,x+BADGE_PADX,y+(r.h-l.h)*.5f,a);
+  return r.w;
 }
 // RELEASE BADGES (owner, 25 Nov 2026, option A "in caps"): New Episode / New
 // Season read from the sofa as a bolder pill than the meta badges: 34 px tall,
@@ -409,28 +427,30 @@ float badge_largura(const char *texto) {
 #define BADGE_REL_DGAP  9.0f
 #define BADGE_REL_PADR 16.0f
 static int badgeLancamento(BadgeEstilo e) { return e == BADGE_NOVO_EPISODIO || e == BADGE_NOVA_TEMPORADA; }
-static TxtLinha badgeLancamentoLinha(const char *texto) {
+static TxtLinha badgeLancamentoLinha(const char *texto, BadgeEstilo estilo) {
   char caps[128];
   idioma_maiusc_em(ajustes_idioma(), caps, sizeof caps, texto);
-  return txt_linha(TXT_G21B, caps, 255, 255, 255, 255);
+  return txt_linha(estilo == BADGE_NOVO_EPISODIO ? TXT_RELEASE_FIXED : TXT_G21B, caps, 255, 255, 255, 255);
 }
 float badge_largura_estilo(const char *texto, BadgeEstilo estilo) {
   if (!badgeLancamento(estilo)) return badge_largura(texto);
-  return BADGE_REL_PADL + BADGE_REL_DOT + BADGE_REL_DGAP
-       + (float)badgeLancamentoLinha(texto).w + BADGE_REL_PADR;
+  float k = estilo == BADGE_NOVA_TEMPORADA && txt_tv_ampliacao_ativa() ? 1.17f : 1.0f;
+  return (BADGE_REL_PADL + BADGE_REL_DOT + BADGE_REL_DGAP + BADGE_REL_PADR) * k
+       + (float)badgeLancamentoLinha(texto, estilo).w;
 }
 static float badgeLancamentoDesenhar(float x, float y, const char *texto, BadgeEstilo estilo, float a) {
-  TxtLinha l = badgeLancamentoLinha(texto);
-  GfxRect p = { x, y, BADGE_REL_PADL + BADGE_REL_DOT + BADGE_REL_DGAP + (float)l.w + BADGE_REL_PADR, BADGE_REL_H };
+  float k = estilo == BADGE_NOVA_TEMPORADA && txt_tv_ampliacao_ativa() ? 1.17f : 1.0f;
+  TxtLinha l = badgeLancamentoLinha(texto, estilo);
+  GfxRect p = { x, y, (BADGE_REL_PADL * k) + (BADGE_REL_DOT * k) + (BADGE_REL_DGAP * k) + (float)l.w + (BADGE_REL_PADR * k), (BADGE_REL_H * k) };
   float fr = 0x25 / 255.0f, fg = 0x63 / 255.0f, fb = 0xEB / 255.0f;
   if (estilo == BADGE_NOVA_TEMPORADA) { fr = 0xD9 / 255.0f; fg = 0x77 / 255.0f; fb = 0x06 / 255.0f; }
   gfx_rect((GfxRect){ p.x - 8.0f, p.y - 4.0f, p.w + 16.0f, p.h + 16.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f,
            0, 0, 0, 0.55f * a);
   gfx_cor(p, 0.5f, fr, fg, fb, a);
-  gfx_cor((GfxRect){ p.x + BADGE_REL_PADL, p.y + (BADGE_REL_H - BADGE_REL_DOT) * 0.5f, BADGE_REL_DOT, BADGE_REL_DOT },
+  gfx_cor((GfxRect){ p.x + (BADGE_REL_PADL * k), p.y + ((BADGE_REL_H * k) - (BADGE_REL_DOT * k)) * 0.5f, (BADGE_REL_DOT * k), (BADGE_REL_DOT * k) },
           0.5f, 1, 1, 1, a);
-  txt_desenhar_alpha(l, p.x + BADGE_REL_PADL + BADGE_REL_DOT + BADGE_REL_DGAP,
-                     p.y + (BADGE_REL_H - (float)l.h) * 0.5f, a);
+  txt_desenhar_alpha(l, p.x + (BADGE_REL_PADL * k) + (BADGE_REL_DOT * k) + (BADGE_REL_DGAP * k),
+                     p.y + ((BADGE_REL_H * k) - (float)l.h) * 0.5f, a);
   return p.w;
 }
 float badge_desenhar(float x, float y, const char *texto, BadgeEstilo estilo, float a) {
@@ -454,7 +474,8 @@ float badge_desenhar(float x, float y, const char *texto, BadgeEstilo estilo, fl
   }
   l = txt_linha(TXT_CAPTION2, texto, c, c, c, 255);
   p.x = x; p.y = y; p.w = (float)l.w + BADGE_PADX * 2.0f; p.h = BADGE_H;
-  gfx_cor(p, 0.5f, fr, fg, fb, fa * a);
+  if (estilo == BADGE_NEUTRO) badge_fundo_info(p, a);
+  else gfx_cor(p, 0.5f, fr, fg, fb, fa * a);
   txt_desenhar_alpha(l, x + BADGE_PADX, y + (BADGE_H - (float)l.h) * 0.5f, a);
   return p.w;
 }

@@ -1,4 +1,15 @@
 #include "layout.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+int layout_tv_web_device(void) {
+  static int tv = -1;
+  if (tv < 0) tv = EM_ASM_INT({
+    return typeof tizen !== "undefined" || typeof webOSSystem !== "undefined" ||
+      /SMART-TV|SmartTV|Tizen|Web0S|WebOS/i.test(navigator.userAgent) ? 1 : 0;
+  });
+  return tv;
+}
+#endif
 
 int layout_modo_resolver(int preferencia, int automaticoMobile) {
   if (preferencia == 0) return 0;

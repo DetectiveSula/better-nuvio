@@ -37,6 +37,9 @@ int main(void) {
   setenv("NUVIO_SHOT_VIDRO_FOSCO", "1", 1);
   setenv("NUVIO_SHOT_VIDRO_QUAL", "0", 1); ajustes_teste_vidro_env();
 
+  // The renderer intentionally defers glass shader linking until frame 3.
+  // These checks exercise the warmed material, rather than startup fallback.
+  for(int warm=0;warm<3;warm++)gfx_novo_quadro();
   unsigned char *px = malloc((size_t)LW * LH * 4); assert(px);
   GfxRect r = { 200, 200, 400, 200 };
   // One glass over a full-frame video hole, contour preference OFF: rim/top

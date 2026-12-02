@@ -181,7 +181,7 @@ static void ajFocoLinha(GfxRect r, float raioPx, float f, float a) {
   }
   if (ajVid()) {
     float ar, ag, ab;
-    gfx_cor(r, raioPx / r.h, 1, 1, 1, 0.12f * f * a);
+    gfx_cor(r, raioPx / r.h, 1, 1, 1, 0.20f * f * a);
     ajustes_acento(&ar, &ag, &ab);
     gfx_vidro_aro(r, raioPx / r.h, 2.0f, ar, ag, ab, 0.96f * f * a);
   }
@@ -1301,7 +1301,7 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
         x -= mw;
       } else {
         TxtLinha t = ajTxtC(TXT_V3_VAL, v, AJ_VMAX(x) - (op == AJ_TEMA ? 30.0f : 0.0f) - (ajCusto(op) ? 40.0f : 0.0f));
-        txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.95f : 0.72f) * aT);
+        txt_desenhar_alpha(t, x - t.w, yc - t.h * 0.5f, (emFoco ? 0.98f : 0.84f) * aT);
         x -= t.w;
         if (ajCusto(op) && !desligada) x -= ajCustoIcones(op, x - 10.0f, yc, aT) + 10.0f;
         if (op == AJ_TEMA) {

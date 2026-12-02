@@ -1,0 +1,17 @@
+# Regular Nuvio / Nuvio+ source comparison — 2 December 2026
+
+Regular Nuvio's laptop UI was inspected on the same selected show and S3 E2, Leg Day. Its connected-services page now reports TorBox Connected with playable-link resolution enabled. Its Continue Watching shortcut reported playback unavailable. No P2P consent was accepted and no preference or account key was changed by this investigation. Native coordinate/scroll automation later returned `noWindowsAvailable`; therefore a fresh regular-app playback comparison is not claimed.
+
+A fresh response was retrieved from the exact AIO addon URL stored by regular Nuvio for `series/tt2771780:3:2`. Token-bearing configuration and response URLs remain in an ignored private artifact with mode 0600. The response contains 32 streams, consistent with the earlier Nuvio+ raw counts; this does not prove byte equality with an earlier response or another installed addon configuration.
+
+The first two files are `Teen.Titans.S03E02.1080p.BluRay.x264-PRESENT.mkv`. They have the same torrent hash and the same file index (2). Earlier live evidence documented playback of the original Teen Titans animation behind the Teen Titans Go identity; the measured runtime was roughly 23 minutes versus the 11-minute catalogue episode. The runtime safeguard remains unchanged. Filename labels alone are not promoted into content-ID proof.
+
+The same response includes explicit Leg Day releases. `Teen Titans Go S03E02 Leg Day 1080p HMAX WEB-DL DD2 0 H 264-playWEB.mkv` was resolved using the already-linked regular-app TorBox account. The test required cached availability, sent add_only_if_cached=true and allow_zip=false, required an exact filename match and did not fall back to uncached downloading. A local FFmpeg media-header check passed: 1920x1080 H.264 High, 25 fps, duration 590.64 seconds. A matching 11-minute episode duration is plausible but is not visual proof of episode content or successful BlueStacks UI playback.
+
+Nuvio+ changes presentation, recommendation ordering, compatibility filtering and verified duplicate grouping. Its existing logs show 32 raw results and 24 visible entries. Regular Nuvio displayed original-order addon results. The local available Android source also implements filtering, cached-only direct-debrid candidates and configurable autoplay; it is not asserted to be byte-identical to the installed desktop version.
+
+## Practical correction
+
+Previously runtime identity rejection excluded only the currently selected row. It could consume a second autoplay attempt on another route to the exact same known-wrong file. Rejection now follows verified file identity across the current list: valid identical torrent hash plus known identical file index, or identical direct URL and headers. Different files, unknown indices and label/filename/size similarities do not establish equality. No retry-limit increase, title-wide ban, new network operation or rendering pass was added.
+
+Real parser/selection regressions pass under UBSan, including structured AIO codec/depth handling and rejection aliases. ASan/UBSan tests cover file identity, 1,024-source projection, recommendation pinning, expansion, cached allocation and OOM recovery. The updated Android Debug build retains the earlier Sources/glass changes. Samsung Debug 1.0.17 remains the previously frozen package; this subsequent fallback change has not been incorporated into a new TPK or deployed to a TV.

@@ -195,11 +195,11 @@ static struct {
   int n;
   int melhor;              // 1 = a entrada do MELHOR RESULTADO (1 item, tile grande)
   int pessoas;             // 1 = fileira de PESSOAS: itens[] indexa pess[], nao o catalogo
-  int abas;                // 1 = the filter tabs (All / Movies / TV Shows / People)
+  int abas;                // 1 = the filter tabs (All / Movies / TV Shows)
 } fil[BU_MAX_FILEIRAS];
 // FILTER TABS (owner mock-up, 7 Nov 2026): the first results entry on TV. The
 // counts are of the UNFILTERED results; OK on a tab filters the rows below.
-enum { BU_ABA_TODOS, BU_ABA_FILMES, BU_ABA_SERIES, BU_ABA_PESSOAS, BU_N_ABAS };
+enum { BU_ABA_TODOS, BU_ABA_FILMES, BU_ABA_SERIES, BU_N_ABAS };
 static int filtro = BU_ABA_TODOS, focoAba = -1;
 static int contaAba[BU_N_ABAS];
 // PESSOAS: atores e diretores que casam com a consulta. O elenco dos titulos ja
@@ -215,7 +215,7 @@ static struct {
   char foto[200];
 } pess[BU_MAX_PESS];
 static int nPess = 0;
-static unsigned gerPessoa = 0;
+
 // 1 = campo vazio (ou 1 letra): fil[] guarda SUGESTOES (Populares), nao
 // resultados. Os dois usam a mesma maquina de foco, rolagem e abertura.
 static int sugestao = 0;
@@ -376,50 +376,7 @@ static int nomeCasa(const char *nome, const char *alvo) {
   return 0;
 }
 
-static int pessoaJa(long tmdb) {
-  for (int i = 0; i < nPess; i++) if (pess[i].tmdb == tmdb) return 1;
-  return 0;
-}
 
-static void pessoaAcrescentar(long tmdb, const char *nome, const char *foto, int ref2,
-                              long tituloTmdb, const char *tituloTipo) {
-  if (nPess >= BU_MAX_PESS) return;
-  pess[nPess].tmdb = tmdb;
-  pess[nPess].tituloTmdb = tituloTmdb;
-  snprintf(pess[nPess].tituloTipo, sizeof pess[nPess].tituloTipo, "%s", tituloTipo ? tituloTipo : "");
-  pess[nPess].ref2 = ref2;
-  snprintf(pess[nPess].nome, sizeof pess[nPess].nome, "%s", nome);
-  snprintf(pess[nPess].foto, sizeof pess[nPess].foto, "%s", foto ? foto : "");
-  nPess++;
-}
-
-// Quem casa: primeiro o elenco dos titulos que ja estao no catalogo (abre na
-// hora), depois o TMDB na ordem de popularidade dele (spotpessoa.h). Sem
-// resposta ainda (debounce, rede) ficam so as do elenco, e a fileira se refaz
-// quando a resposta chega (busca_atualizar vigia spotpessoa_geracao).
-static void montarPessoas(const char *alvo) {
-  int n = cat_n(), i, j, deElenco = 0;
-  char nome[160];
-  nPess = 0;
-  for (i = 0; i < n && deElenco < 4; i++) {
-    const CatItem *ci = cat_item(i);
-    if (!ci || ci->nElenco <= 0) continue;
-    for (j = 0; j < ci->nElenco && deElenco < 4; j++) {
-      if (ci->elenco[j].tmdb <= 0 || !ci->elenco[j].nome[0] || pessoaJa(ci->elenco[j].tmdb)) continue;
-      busca_normalizar(ci->elenco[j].nome, nome, sizeof nome);
-      if (!nomeCasa(nome, alvo)) continue;
-      pessoaAcrescentar(ci->elenco[j].tmdb, ci->elenco[j].nome, ci->elenco[j].foto, i, 0, NULL);
-      deElenco++;
-    }
-  }
-  { int nt = spotpessoa_n(consulta);
-    for (i = 0; i < nt && nPess < SPP_MAX && nPess < BU_MAX_PESS; i++) {
-      SpotPessoa sp;
-      if (!spotpessoa_item(consulta, i, &sp)) break;
-      if (pessoaJa(sp.tmdb)) continue;
-      pessoaAcrescentar(sp.tmdb, sp.nome, sp.foto, -1, sp.tituloTmdb, sp.tituloTipo);
-    } }
-}
 
 // CAMPO VAZIO: nada de vazio no meio da tela. Os POPULARES sao as primeiras
 // fileiras de filme/serie que o catalogo ja tem (as mesmas da home), com a
@@ -541,8 +498,7 @@ static void refiltrar(void) {
     goto montado;
   }
   sugestao = 0;
-  spotpessoa_pedir(consulta, SDL_GetTicks());
-  gerPessoa = spotpessoa_geracao();
+
 
   // BUSCA NA REDE. A tela so filtrava o que ja estava em memoria — as ~12
   // primeiras linhas de cada catalogo da home — entao qualquer titulo fora
@@ -755,7 +711,6 @@ static void refiltrar(void) {
       int w = 0;
       for (int r = 0; r < nFil; r++) {
         int k = 0;
-        if (filtro != BU_ABA_PESSOAS)
           for (int c = 0; c < fil[r].n; c++) {
             const CatItem *ci = cat_item(fil[r].itens[c]);
             if (ci && !strcmp(ci->tipo, filtro == BU_ABA_FILMES ? "movie" : "series"))
@@ -780,21 +735,7 @@ static void refiltrar(void) {
     if (--fil[1].n == 0) { memmove(&fil[1], &fil[2], (size_t)(nFil - 2) * sizeof fil[0]); nFil--; }
   }
 
-  // PESSOAS (mockup): a fileira entra logo depois da primeira de titulos.
-  montarPessoas(alvo);
-  contaAba[BU_ABA_TODOS] += nPess; contaAba[BU_ABA_PESSOAS] = nPess;
-  if (nPess > 0 && nFil < BU_MAX_FILEIRAS &&
-      (buTelefone() || filtro == BU_ABA_TODOS || filtro == BU_ABA_PESSOAS)) {
-    int pos = nFil < (fil[0].melhor ? 2 : 1) ? nFil : (fil[0].melhor ? 2 : 1);
-    if (nFil == 0) pos = 0;
-    memmove(&fil[pos + 1], &fil[pos], (size_t)(nFil - pos) * sizeof fil[0]);
-    nFil++;
-    memset(&fil[pos], 0, sizeof fil[pos]);
-    fil[pos].titulo = i18n("Pessoas");
-    fil[pos].pessoas = 1;
-    fil[pos].n = nPess;
-    for (int i = 0; i < nPess; i++) fil[pos].itens[i] = i;
-  }
+  nPess = 0; // Search contains movie/TV titles only. Cast stays in Details.
   // The tabs row leads the results on TV whenever there is anything to count.
   if (!buTelefone() && contaAba[BU_ABA_TODOS] > 0 && nFil < BU_MAX_FILEIRAS) {
     memmove(&fil[1], &fil[0], (size_t)nFil * sizeof fil[0]);
@@ -1629,8 +1570,6 @@ static void busca_atualizar_(float dt, Uint32 agora) {
     redeDisparar();
   }
   { static int ultimoCat = -1;
-    spotpessoa_atualizar(agora);
-    if (!sugestao && spotpessoa_geracao() != gerPessoa) refiltrar();
     if (sugestao && cat_n() != ultimoCat) { ultimoCat = cat_n(); refiltrar(); }
     // The trending rows arrived (or refreshed) while the field is empty.
     { static unsigned tendVisto;
@@ -2168,8 +2107,8 @@ static void desenhaResultados(Uint32 agora) {
     if (fil[r].abas) {
       // FILTER TABS (mock-up): "All (26)", "Movies (14)"... The active filter
       // is the filled accent pill; the focused tab gets the accent outline.
-      static const char *const nomes[BU_N_ABAS] = { "Todos", "Filmes", "Séries", "Pessoas" };
-      static const char *const icones[BU_N_ABAS] = { NULL, "aj_film", "aj_tv-minimal-play", "aj_users" };
+      static const char *const nomes[BU_N_ABAS] = { "Todos", "Filmes", "Séries" };
+      static const char *const icones[BU_N_ABAS] = { NULL, "aj_film", "aj_tv-minimal-play" };
       float x = BU_RES_X, ar, ag, ab;
       ajustes_acento(&ar, &ag, &ab);
       for (int c = 0; c < BU_N_ABAS; c++) {

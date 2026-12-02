@@ -658,6 +658,12 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeDecoder4k(JN
   fflush(stdout);
 }
 
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeDecoderHevc10(JNIEnv *env, jclass cls, jint supported) {
+  (void)env; (void)cls;
+  stream_definir_hevc10(supported);
+  printf("[tv] decoder HEVC Main10: %d\n", (int)supported);
+}
+
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeErroTexto(JNIEnv *env, jclass cls, jstring texto) {
   char t[512];
   (void)cls;

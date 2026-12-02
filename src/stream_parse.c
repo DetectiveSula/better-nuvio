@@ -241,6 +241,19 @@ static void metadadosFiltro(const char *obj, const char *fim, const char *nome,
     .filename = nomeCompleto, .texto = texto, .tamanhoBytes = bytes
   };
   fontefiltro_classificar(&e, &s->filtro);
+  // Structured bit depth is not necessarily repeated in image-based labels.
+  for (int i = 0; i < 6; i++) if (objetos[i]) {
+    const char *end = objetos[i] == obj ? fim : js_fim(objetos[i]);
+    const char *v = valorRaiz(objetos[i], end, "bitDepth");
+    if (!v) v = valorRaiz(objetos[i], end, "bit_depth");
+    if (v) {
+      char *tail; int quoted = *v == '\"';
+      double depth = strtod(v + quoted, &tail);
+      if (tail != v + quoted && depth == 10 &&
+          (quoted ? *tail == '\"' : (*tail == ',' || *tail == '}' || isspace((unsigned char)*tail))))
+        s->filtro.valores[FONTEFILTRO_VISUAL] |= fontefiltro_bit(FONTEFILTRO_VISUAL,8);
+    }
+  }
   s->filtroLido = 1;
 }
 

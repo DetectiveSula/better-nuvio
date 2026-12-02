@@ -121,6 +121,7 @@ static void guardar(const char *nome) {
 // O MESMO caminho de main.c, fase a fase.
 static void quadro(SDL_Window *w, Quadro *q, Uint32 agora) {
   Uint64 t0, t1, t2, t3;
+  int rastroPedido = gfx_rastro_grandes;
   float dt = 1.0f / 60.0f;
   int k;
   SDL_PumpEvents();
@@ -139,8 +140,9 @@ static void quadro(SDL_Window *w, Quadro *q, Uint32 agora) {
   // NV_RECT_AJUSTES=1: list the large rects of one Settings frame in 150
   // ([qd-rect], gfx.c), to see which layers make the overdraw.
   { static int nAj;
-    gfx_rastro_grandes = getenv("NV_RECT_AJUSTES") && naAjustes && (++nAj % 150) == 0;
-    if (gfx_rastro_grandes) printf("[qd-rect] --- quadro ajustes\n"); }
+    int rastroAjustes = getenv("NV_RECT_AJUSTES") && naAjustes && (++nAj % 150) == 0;
+    gfx_rastro_grandes = rastroPedido || rastroAjustes;
+    if (rastroAjustes) printf("[qd-rect] --- quadro ajustes\n"); }
   tex_novo_quadro();
   gfx_sem_recorte();
   gfx_ambiente_preparar();
@@ -178,6 +180,7 @@ static void quadro(SDL_Window *w, Quadro *q, Uint32 agora) {
     for (k = 0; k < GFX_NMODOS; k++) q->modo[k] = gfx_fill_modo[k];
   }
   SDL_GL_SwapWindow(w);
+  gfx_rastro_grandes = rastroPedido;
 }
 
 static void povoar(void) {

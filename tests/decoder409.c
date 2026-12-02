@@ -116,5 +116,50 @@ int main(void) {
   stream_definir_lista(s, 3); stream_automatico_erro_decoder(0, 4003, 0);
   espera(1, "P2 erro de video bloqueia codec 2160p mas nao 1080p");
 
+  // BlueStacks: a 1080p Main10 source must not consume a playback attempt
+  // when every advertised HEVC decoder reports only Main (8-bit).
+  memset(s, 0, sizeof s);
+  for (int i=0;i<3;i++) {
+    snprintf(s[i].url,sizeof s[i].url,"https://example.invalid/main10/%d",i);
+    s[i].altura=1080;
+    strcpy(s[i].rotulo,i==0?"1080p HEVC 10bit":i==1?"1080p AVC":"1080p HEVC 8bit");
+  }
+  stream_definir_lista(s,3);stream_definir_decoder4k(1,1,1,1);
+  stream_preferir(0);stream_definir_hevc10(-1);
+  assert(stream_automatico_disponivel(0));
+  stream_definir_hevc10(0);
+  assert(!stream_automatico_disponivel(0));
+  assert(stream_automatico_disponivel(1));
+  assert(stream_automatico_disponivel(2));
+  assert(stream_proxima_vod(-1)==1);
+  stream_definir_hevc10(1);
+  assert(stream_automatico_disponivel(0));
+  // Unknown depth is not evidence of Main10; never hide it.
+  strcpy(s[0].rotulo,"1080p HEVC");stream_definir_lista(s,3);
+  stream_definir_hevc10(0);assert(stream_automatico_disponivel(0));
+  stream_definir_hevc10(-1);
+  Stream *aio=NULL;
+  int parsed=stream_extrair("{\"streams\":[{\"name\":\"1080p TB Instant\",\"url\":\"https://example.invalid/aio\",\"streamData\":{\"parsedFile\":{\"codec\":\"HEVC\",\"bitDepth\":10}}}]}","AIO",&aio);
+  assert(parsed==1 && aio);
+  assert(aio[0].filtro.valores[FONTEFILTRO_VISUAL]&fontefiltro_bit(FONTEFILTRO_VISUAL,8));
+  stream_definir_lista(aio,parsed);stream_definir_hevc10(0);
+  assert(!stream_automatico_disponivel(0));
+  stream_definir_hevc10(1);assert(stream_automatico_disponivel(0));
+  free(aio);stream_definir_hevc10(-1);
+  Stream aliases[4]={{0}};
+  for(int i=0;i<4;i++){
+    strcpy(aliases[i].infoHash,"0123456789012345678901234567890123456789");
+    aliases[i].fileIdx=i<2?2:i==2?3:-1;
+    aliases[i].altura=1080;strcpy(aliases[i].rotulo,"1080p AVC");
+    snprintf(aliases[i].url,sizeof aliases[i].url,"https://example.invalid/alias/%d",i);
+  }
+  stream_definir_lista(aliases,4);assert(stream_identidade_rejeitar(0));
+  assert(stream_item(0)->identidadeRejeitada&&stream_item(1)->identidadeRejeitada);
+  assert(!stream_automatico_disponivel(0)&&!stream_automatico_disponivel(1));
+  assert(!stream_item(2)->identidadeRejeitada&&!stream_item(3)->identidadeRejeitada);
+  assert(stream_automatico_disponivel(2)&&stream_automatico_disponivel(3));
+  assert(!stream_identidade_rejeitar(0));
+  puts("PASS rejected exact file aliases skipped; other/unknown files preserved");
+  puts("PASS Main10 capability: preferred/next/unknown/8-bit/AVC safety");
   return falhas ? 1 : 0;
 }

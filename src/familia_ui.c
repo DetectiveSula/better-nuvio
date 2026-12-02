@@ -41,19 +41,25 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
   // every label with their narrower artwork.
   float esc = r.w / familia_estilo_largura(estilo);
   float pad = NV_CW_PAD * esc, largura = r.w - pad * 2;
+  float legivel = txt_tv_ampliacao_ativa() ? 1.17f : 1.0f;
   if (!ci) return;
   if (!perfil || !familia_cartao_do_perfil(perfil, &c)) memset(&c, 0, sizeof c);
   gfx_veu_base(r, raio, NV_CW_VEU_F, NV_CW_VEU_A);
 
+  familia_rotulos(c.perfil ? &c : NULL, (long long)time(NULL) * 1000LL,
+                  pilula, sizeof pilula, linha, sizeof linha);
+  if (c.aoVivo) snprintf(pilula, sizeof pilula, "%s", i18n("Assistindo agora"));
+  float statusW = pilula[0] && estilo != 3 && estilo != 5 ? badge_info_largura(pilula, largura * 0.55f) : 0;
+
   // Top left: who. A dark chip keeps the name legible over any artwork.
   if (c.perfil) {
-    float d = 30.0f * esc, chipPad = 6.0f * esc;
-    TxtLinha nome = txt_linha_corta(TXT_CAPTION2, c.nome, 245, 246, 248, 255, largura * 0.55f);
+    float d = 30.0f * esc * legivel, chipPad = 6.0f * esc * legivel;
+    TxtLinha nome = txt_linha_corta(TXT_CAPTION2, c.nome, 245, 246, 248, 255, fmaxf(1, largura - statusW - 12 * esc - d - chipPad * 3));
     GfxRect chip = { r.x + pad, r.y + pad, d + chipPad * 3 + nome.w, d + chipPad * 2 };
     GfxRect disco = { chip.x + chipPad, chip.y + chipPad, d, d };
     GLuint foto = c.avatar[0] ? tex_obter_larg(c.avatar, d * 2) : 0;
     float cr, cg, cb;
-    gfx_cor(chip, 0.5f, 0.04f, 0.045f, 0.055f, 0.72f);
+    badge_fundo_info(chip, 1.0f);
     corDoPerfil(c.cor, &cr, &cg, &cb);
     gfx_rect(disco, 0, GFX_DISCO, 0, 0, 0, 0, cr, cg, cb, 1);
     if (foto) {
@@ -77,10 +83,7 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
     }
   }
 
-  familia_rotulos(c.perfil ? &c : NULL, (long long)time(NULL) * 1000LL,
-                  pilula, sizeof pilula, linha, sizeof linha);
   if (foco > 0.5f) juntosui_cartao_foco(r);   // a ilha do Join ancora aqui
-  if (c.aoVivo) snprintf(pilula, sizeof pilula, "%s", i18n("Assistindo agora"));
   // EM FOCO E AO VIVO: o Join toma o lugar do selo (mockup 06a, aprovado em
   // 28/11/2026). OK no cartao abre "Entrar com <nome> / Abrir titulo".
   if (c.aoVivo && foco > 0.5f) {
@@ -99,10 +102,8 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
   }
   // Top right: what kind of activity.
   if (pilula[0] && estilo != 3 && estilo != 5) {
-    float bw = badge_largura(pilula);
-    if (bw <= largura * 0.42f)
-      badge_desenhar(r.x + r.w - pad - bw, r.y + pad + 1.0f * esc, pilula,
-                     c.estado == FAM_EM_CURSO ? BADGE_REALCE : BADGE_NEUTRO, 1.0f);
+    badge_info_desenhar(r.x + r.w - pad - statusW, r.y + pad + 1.0f * esc,
+                         pilula, largura * 0.55f, 1.0f);
   }
 
   // Bottom: icon, title, detail line, progress.

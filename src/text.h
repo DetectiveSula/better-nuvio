@@ -205,6 +205,7 @@ typedef enum {
   TXT_HERO_META_GG, // hero info Muito grande, 27/500
   TXT_ROW_FESTIVA,  // seasonal row title, Mountains of Christmas (append-only)
   TXT_ROW_ASSUSTADORA, // Halloween row title, spooky face (append-only)
+  TXT_RELEASE_FIXED, // New Episode: exact original 21/600, exempt from TV scaling
   TXT_NFONTES
 } TxtEstilo;
 
@@ -286,6 +287,9 @@ int  txt_largura_familia(TxtEstilo estilo, const char *s, TxtFamilia familia);
 // medindo em unidades de layout — ver text.c.
 int  txt_iniciar(const char *dirRecursos, float escala);
 void txt_encerrar(void);
+// Screen policy: Home/Details retain their original bodies. Other TV screens opt in.
+void txt_tv_ampliar(int ativo);
+int txt_tv_ampliacao_ativa(void);
 
 // Devolve linha cacheada. Cor em 0..255. Nunca devolve NULL; em falha, w/h = 0.
 // Zera o orcamento de rasterizacao do quadro. Chamar uma vez por quadro, antes

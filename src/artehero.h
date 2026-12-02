@@ -34,6 +34,8 @@
 // continua sendo política de url, testável sem SDL e sem GL. Sem ninguém
 // registrar nada, nada falhou — que é o comportamento certo para um teste.
 void artehero_definir_falhou(int (*falhou)(const char *caminho));
+// Read-only cache probe. A loaded per-title logo survives metadata URL refreshes.
+void artehero_definir_logo_carregada(float (*aspecto)(const char *caminho));
 
 // QUALIDADE DA IMAGEM: 0 baixa, 1 padrão, 2 alta (vem da tela de Ajustes).
 // Na baixa, a arte de tela cheia é a url que o catálogo guarda — sem subir para

@@ -173,6 +173,7 @@ object NvPlayer {
     @JvmStatic external fun nativeLegenda(texto: String, durMs: Int)
     @JvmStatic external fun nativePos(ms: Long, bufferFimMs: Long, live: Boolean,
                                       sampleBytes: Int, geracao: Int)
+    @JvmStatic external fun nativeDecoderHevc10(supported: Int)
     @JvmStatic external fun nativeDecoder4k(hevc: Int, avc: Int, vp9: Int, av1: Int)
     @JvmStatic external fun nativeTela(hdr: Int, dv: Int)
     @JvmStatic external fun nativeHdr(hdr: String, dv: Int, atmos: Int)
@@ -990,6 +991,8 @@ object NvPlayer {
             Log.w(TAG, "nativeIniciar sem a lib ainda; o C acha a classe pelo ClassLoader da Activity: $e")
         }
         informarTela(activity)
+        try { nativeDecoderHevc10(decoderHevc10) }
+        catch (e: UnsatisfiedLinkError) { Log.w(TAG, "decoderHevc10 unavailable: $e") }
         val d = decoders4k
         try { nativeDecoder4k(d[0], d[1], d[2], d[3]) }
         catch (e: UnsatisfiedLinkError) { Log.w(TAG, "decoder4k sem lib: $e") }
@@ -1005,6 +1008,29 @@ object NvPlayer {
             val dv = if (tipos.contains(android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)) 1 else 0
             nativeTela(1, dv)
         } catch (e: Throwable) { Log.w(TAG, "informarTela: $e") }
+    }
+
+    // Include software decoders: absence of hardware alone is not incompatibility.
+    // Empty/failed capability queries remain unknown rather than hiding sources.
+    private val decoderHevc10: Int by lazy {
+        try {
+            var found = false
+            var uncertain = false
+            var supported = false
+            for (codec in android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos) {
+                if (codec.isEncoder || codec.name.endsWith(".secure")) continue
+                if (!codec.supportedTypes.any { it.equals("video/hevc", ignoreCase = true) }) continue
+                found = true
+                try {
+                    val profiles = codec.getCapabilitiesForType("video/hevc").profileLevels
+                    if (profiles.isEmpty()) uncertain = true
+                    if (profiles.any { it.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                            it.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                            it.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus }) supported = true
+                } catch (e: Exception) { uncertain = true }
+            }
+            if (supported) 1 else if (!found || uncertain) -1 else 0
+        } catch (e: Exception) { Log.w(TAG, "decoderHevc10: $e"); -1 }
     }
 
     // #409: uma consulta por processo, independente da resolucao da tela.
