@@ -7037,7 +7037,16 @@ static void desenhaArteCard(GfxRect card, TipoFileira tipo, const char *caminho,
                             const CatItem *cItem, float f, float raio, float aArte,
                             float varre) {
   ((void)0);
-  if (t && home_proximo_desfocar(cItem, caminho)) t = gfx_desfocado(t, caminho);
+  int desfocar = home_proximo_desfocar(cItem, caminho);
+  if (t && desfocar) t = gfx_desfocado(t, caminho);
+  // A POSTER SEEN BEFORE NEVER SHOWS THE LOADING CARD (tex_lembranca): its
+  // tiny copy stands in while the full texture reloads, and sits under the
+  // sharp one while it fades in. Not for spoiler-blurred stills.
+  float lemAsp = 0.0f, asp;
+  GLuint lem = (caminho && !desfocar && (!t || aArte < 0.999f)) ? tex_lembranca(caminho, &lemAsp) : 0;
+  int soLembranca = 0;
+  if (!t && lem) { t = lem; aArte = 1.0f; soLembranca = 1; }
+  asp = soLembranca ? lemAsp : tex_aspecto(caminho);
   if (t) {
     // SEM PARALAXE OSCILANTE no card focado.
     //
@@ -7066,13 +7075,21 @@ static void desenhaArteCard(GfxRect card, TipoFileira tipo, const char *caminho,
                                    tipo == FILEIRA_HEROI ||
                                    tipo == FILEIRA_POSTER_GRANDE ||
                                    (tipo == FILEIRA_CONTINUE &&
-                                    ep_arte_cobrir(tex_aspecto(caminho)))) ? 1.0f : 0.0f;
-    gfx_tex_aspect_atual = tex_aspecto(caminho);
+                                    ep_arte_cobrir(asp))) ? 1.0f : 0.0f;
+    gfx_tex_aspect_atual = asp;
     // O esqueleto fica por baixo so enquanto a arte esvanece: um
-    // desenho do tamanho do card por ~220 ms, e depois nenhum.
-    if (aArte < 0.999f && !arteSobreTrailer)
-      gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
-              NV_COR_ESQUELETO_B, 1.0f);
+    // desenho do tamanho do card por ~220 ms, e depois nenhum. With a tiny
+    // copy of this poster, that copy goes underneath instead.
+    if (aArte < 0.999f && !arteSobreTrailer) {
+      if (lem) {
+        gfx_tex_aspect_atual = lemAsp;
+        gfx_card_para((tipo==FILEIRA_CONTINUE||tipo==FILEIRA_RETORNO)?NV_CARD_CONTINUE:NV_CARD_POSTERS, card, lem, GFX_CARD, f, 0.0f, 0.0f,
+                 raio, 0, 0, 0, 1.0f);
+        gfx_tex_aspect_atual = asp;
+      } else
+        gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
+                NV_COR_ESQUELETO_B, 1.0f);
+    }
     gfx_varre_atual = varre;
     gfx_card_para((tipo==FILEIRA_CONTINUE||tipo==FILEIRA_RETORNO)?NV_CARD_CONTINUE:NV_CARD_POSTERS, card, t, GFX_CARD, f, 0.0f, 0.0f,
              raio, 0, 0, 0, aArte);

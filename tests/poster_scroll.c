@@ -23,6 +23,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include "../src/perfiltv.h"
+static long vistoSemArte, vistoEsqueleto;
 static PtvPlataforma testPlatform = PTV_TPK;
 #define ptv_plataforma() testPlatform
 #define rede_baixar_bin redeTeste
@@ -234,6 +235,8 @@ static void desenhar(int fase, double t) {
       } else if (teveTex[r][c] && !faltandoVisivel[r][c]) {
         faltandoVisivel[r][c] = 1; perdeu[r][c]++; perdaEm[r][c] = t;
       }
+      // A seen poster drawn as the loading card: no texture and no tiny copy.
+      if (!tx && teveTex[r][c]) { vistoSemArte++; if (!tex_lembranca(u, NULL)) vistoEsqueleto++; }
     }
   }
   tex_pedido_fora(0);
@@ -395,6 +398,8 @@ int main(int argc, char **argv) {
       lost += perdeu[r][c]; if (dlPorUrl[r][c]) distinct++;
       if (dlPorUrl[r][c] > 1) refetch += dlPorUrl[r][c] - 1;
     }
+    printf("[ps] seen posters visible without texture: frames=%ld, of them as the loading card=%ld\n",
+           vistoSemArte, vistoEsqueleto);
     printf("[ps] reloads (had texture, later visible without)=%d wait p50=%.0f ms p90=%.0f ms\n",
            lost, pct(esperaRecarga, nRecarga, .5), pct(esperaRecarga, nRecarga, .9));
     printf("[ps] downloads=%d distinct=%d re-downloads=%d decodes=%d disk-direct=%d evictions=%ld hot-evictions=%ld uploads=%d cancelled-fetches=%d\n",
