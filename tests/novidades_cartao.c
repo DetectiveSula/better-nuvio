@@ -213,10 +213,10 @@ static void plataformas(void) {
   novcartao_teste_plataforma(NOV_ANDROID);
   and = novcartao_itens_visiveis();
   assert(novcartao_cenas() == 0);
-  assert(lg == 5 && tpk == 5 && wgt == 5 && and == 5);   // Nuvio+ 1.0.14: every item on every platform
+  assert(lg == 9 && tpk == 10 && wgt == 9 && and == 9);   // Nuvio+ 1.0.14: grey posters fix is .tpk only
   assert(novcartao_paginas() >= 2 && novcartao_paginas() <= 24);  // itens e apoio
   novcartao_teste_plataforma(NOV_OUTRAS);
-  assert(novcartao_itens_visiveis() == 5);
+  assert(novcartao_itens_visiveis() == 10);
   assert(novcartao_paginas() >= 2);
   novcartao_teste_plataforma(0);
   printf("PASS: itens por plataforma: LG %d, .tpk %d, .wgt %d, Android %d\n", lg, tpk, wgt, and);
