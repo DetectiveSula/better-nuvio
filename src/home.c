@@ -6476,12 +6476,13 @@ static void home_trailer_passo_(int topo, float dt, Uint32 agora) {
     // NATIVE: TMDB's YouTube id, made playable by trailerytb.c.
     // A proper trailer (no spots or promos) at 1080p or better, the next
     // proper one when the best is smaller (owner, 24/11/2026).
-    { char cand[4][16];
-      const char *ids[4];
-      int n = extras_hero_trailers_proprios(ci->imdb, cand, 4), i, pronto = 1;
+    { char cand[EX_TRAILER_MAX][16];
+      const char *ids[EX_TRAILER_MAX];
+      int n = extras_hero_trailers_proprios(ci->imdb, cand, EX_TRAILER_MAX), i, pronto = 1;
       for (i = 0; i < n; i++) ids[i] = cand[i];
-      c.youtube = n ? trailerytb_primeiro_1080p(ids, n, &pronto) : NULL;
-      if (heroTrailerFalhas & (1u << TRF_YOUTUBE)) c.youtube = NULL;
+      // Below 1080p only as the last resort (trailerytb_escolher's reserve).
+      c.youtube = n ? trailerytb_escolher(ids, n, &pronto, &c.youtubeReserva) : NULL;
+      if (heroTrailerFalhas & (1u << TRF_YOUTUBE)) c.youtube = c.youtubeReserva = NULL;
       c.youtubeRespondeu = venceu || (heroTrailerFalhas & (1u << TRF_YOUTUBE)) ||
         (n ? pronto : extras_hero_trailer_respondeu(ci->imdb)); }
 #endif

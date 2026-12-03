@@ -1711,6 +1711,15 @@ int main(int argc, char **argv) {
     trailerapple_definir_local(proxyts_url_texto_apple);
 #endif
   }
+#ifndef __EMSCRIPTEN__
+  // YouTube lookups and measured trailer quality survive a relaunch (and the
+  // reduced playlist is a file:// where there is no local server: Android).
+  { char pastaTrailer[512];
+    if (dados_caminho(pastaTrailer, sizeof pastaTrailer, "trailer")) {
+      mkdir(pastaTrailer, 0755);
+      trailerytb_definir_cache(pastaTrailer);
+    } }
+#endif
   abertura_iniciar(dirArte);
   ajustes_texturas_dir(dirArte);   // materiais CC0 do tema Textura (recorte fraco)
 #ifdef __EMSCRIPTEN__

@@ -542,9 +542,10 @@ static const char *trailerFonte(int k, int *qual, int cheia) {
     // AUTOMATIC (background, Trailer button): a proper trailer, not a spot or
     // promo, at 1080p or better (owner, 24/11/2026). The next proper one is
     // tried when the best is smaller; none qualifies = no YouTube trailer.
-    const char *ids[4];
-    int n = extras_trailers_proprios(ids, 4), pronto = 1;
-    c.youtube = n ? trailerytb_primeiro_1080p(ids, n, &pronto) : NULL;
+    // Below 1080p only as the last resort (trailerytb_escolher's reserve).
+    const char *ids[EX_TRAILER_MAX];
+    int n = extras_trailers_proprios(ids, EX_TRAILER_MAX), pronto = 1;
+    c.youtube = n ? trailerytb_escolher(ids, n, &pronto, &c.youtubeReserva) : NULL;
     c.youtubeRespondeu = !extras_carregando() && pronto;
   } else {
     // A trailer picked in the Trailers row plays as it is.
@@ -2734,6 +2735,10 @@ static void maisDisponiveis(int d[DMAIS_N]) {
   d[DMAIS_FONTES] = 1;
   detmais_assistido(cat_visto(cat_item(idx)));
   d[DMAIS_TRAILER] = temTrailer();
+  d[DMAIS_LEMBRAR] = temLembrar();
+  { const CatItem *ci = cat_item(idx);
+    detmais_lembrete(ci && ci->imdb[0] && agenda_lembrete(ci->imdb),
+                     ci && !strcmp(ci->tipo, "movie")); }
   d[DMAIS_EXPLORAR] = temExplorar();
   d[DMAIS_ARTE] = temArte();
   d[DMAIS_RECOMENDAR] = temRecomendar();
@@ -2747,8 +2752,8 @@ static int temMais(void) {
   return 0;
 }
 static int nBotoesTodos(void) {
-  return 2 + (temInicio() ? 1 : 0) + (temLembrar() ? 1 : 0)
-         + (temMais() ? 1 : 0);
+  // O sino (lembrete) saiu da linha e mora no "..." (dono, 02/12/2026).
+  return 2 + (temInicio() ? 1 : 0) + (temMais() ? 1 : 0);
 }
 
 static int acoesAgrupadas(void) {
@@ -2781,10 +2786,6 @@ static int acaoEm(int n) {
   }
   if (acoesAgrupadas() && n > 0) {
     if (n == 1) return ACAO_LISTA;
-    n--;
-  }
-  if (temLembrar()) {
-    if (n == 1) return ACAO_LEMBRAR;
     n--;
   }
   return !acoesAgrupadas() && n == 1 ? ACAO_LISTA : ACAO_MAIS;
@@ -2965,6 +2966,14 @@ static void executarMais(int dm) {
     // A tela de escolha come o teclado ate fechar (topo de detail_evento).
     trailer_fechar();
     trocaarte_abrir(cat_item(idx));
+  } else if (dm == DMAIS_LEMBRAR) {
+    // Liga/desliga na hora e GRAVA, como o circular fazia.
+    const CatItem *ci = cat_item(idx);
+    if (ci && ci->imdb[0]) {
+      if (!strcmp(ci->tipo, "movie")) agenda_filme_alternar(ci->imdb, ci->titulo, ci->poster);
+      else agenda_alternar_lembrete(ci->imdb);
+      lembreteEm = SDL_GetTicks();
+    }
   } else if (dm == DMAIS_RECOMENDAR) {
     // A MESMA MODAL DO MENU DO CARTAZ, e nao uma segunda copia dela: ver
     // recenviar.h. Aberta, ela fica acima desta tela no roteador de app.c e
@@ -5166,19 +5175,6 @@ static void heroWeb(float a, float desloc) {
       } else desenhaSecundario(rs, rotIni, selIni, a);
       if (a > 0.3f) ponteiro_alvo(rs.x, rs.y, rs.w, rs.h, ponteiroDetalhe, NULL, -1, nb);
       bx += rs.w + NV_DETW2_BTN_GAP; nb++;
-    }
-    if (temLembrar() && !acoesAgrupadas()) {
-      const CatItem *ciL = cat_item(idx);
-      int foc = nivel == 0 && botao == nb;
-      float ext = foc ? det_foco_extra(NV_DETW2_CIRC, NV_DETW2_FOCO_SY) : 0.0f;
-      bx += ext;
-      GfxRect rs = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
-                     NV_DETW2_CIRC, NV_DETW2_CIRC };
-      if (detalheRetrato()) rs = heroAcaoRect(&bx, &cyBtn, rs.w, rs.h);
-      desenhaLembrete(rs, ciL && agenda_lembrete(ciL->imdb),
-                      nivel == 0 && botao == nb, a);
-      if (a > 0.3f) ponteiro_alvo(rs.x, rs.y, rs.w, rs.h, ponteiroDetalhe, NULL, -1, nb);
-      bx += det_avanco(NV_DETW2_CIRC, nivel == 0 && botao == nb, NV_DETW2_FOCO_SY, NV_DETW2_BTN_GAP); nb++;
     }
     if (acoesAgrupadas()) {
       static float reveal, revealVelocity;

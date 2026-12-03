@@ -1294,7 +1294,12 @@ static int discoTemPedido(const char *caminho, int limite) {
 #endif
 
 static int fileiraFoco;
-void tex_residencia_inicio(int foco) { fileiraFoco = foco; }
+// Frame of the last residency pass (home.c homeResidencia). While home is
+// drawn this is the current frame; once another screen covers it (the details
+// page: app.c skips home_desenhar while detail_cobre_tela) it stays at the
+// last home frame, and the rows that pass marked become RETAINED (retido).
+static unsigned long residenciaQuadro;
+void tex_residencia_inicio(int foco) { fileiraFoco = foco; residenciaQuadro = quadroAtual; }
 int tex_residencia_fileiras(void) { return cachePerfil().fileiras; }
 void tex_residencia_marcar(const char *url, int fileira) {
   if (!mtx || !url || !*url) return;
@@ -1315,9 +1320,38 @@ static int distancia(const Item *it) {
   if (!it->fileiraQuadro || quadroAtual - it->fileiraQuadro > 1) return 1000000;
   return it->fileiraDistancia;
 }
+// WHEN ROW RESIDENCY AND ROW LOOKAHEAD APPLY.
+//
+// .tpk: every band except the hard one (MemAvailable < duro, 25%) and the
+// playback floor. The middle band (75%, tex_memoria_livre) is the NORMAL state
+// of the S90C: MemAvailable sits at 290-300 MB, dips once below 270 and never
+// clears the 324 MB recovery. With `!pressaoAtiva()` here that one dip turned
+// residency AND the row lookahead off for the whole session, the cache fell
+// back to plain LRU under a 72 MB cap, and scrolling back up or returning
+// from a details page showed grey cards for posters already seen (harness:
+// tests/poster_scroll.sh with PS_LIVRE=260 PS_DETAIL=1). The resident set is
+// bounded (focus +-fileiras rows of the cull band), the byte cap itself is
+// unchanged, and the hard band still drops all protection.
+static int residenciaLigada(void) {
+  if (pressaoPlay != 100) return 0;
+#ifdef NV_TEX_POLITICA_TPK
+  return !pressaoSevera();
+#else
+  return !pressaoAtiva();
+#endif
+}
 static int residente(const Item *it) {
-  return !pressaoAtiva() && pressaoPlay == 100 &&
-         distancia(it) <= cachePerfil().fileiras;
+  return residenciaLigada() && distancia(it) <= cachePerfil().fileiras;
+}
+// RETAINED: marked by the LAST residency pass, and home has not run one since
+// (another screen covers it). Soft protection: despejar() takes every other
+// cold texture first and only then these, farthest row first, so a details
+// page can still claim the memory it needs while the home it came from comes
+// back with its artwork. No extra memory: the byte cap and slots are the same.
+static int retido(const Item *it) {
+  return residenciaQuadro && quadroAtual - residenciaQuadro > 1 &&
+         it->fileiraQuadro == residenciaQuadro &&
+         it->fileiraDistancia <= cachePerfil().fileiras && residenciaLigada();
 }
 static int despejar(int forcar);
 static int slotLivreSemTeto(void);
@@ -1403,35 +1437,49 @@ static int ehHero(const Item *it) {
 }
 static int dePassagem(const Item *it) { return !it->logo && (it->passageiro || ehHero(it)); }
 
-static int despejar(int forcar) {
+// Row distance for victim ordering: a retained item keeps the distance of the
+// last home pass (distancia() reports "far" once that pass is a frame old).
+static int distanciaVitima(const Item *it) {
+  return retido(it) ? it->fileiraDistancia : distancia(it);
+}
+// Cold victim among PRONTO textures: never hot (on screen), never resident.
+// `retidos` = 0 also skips retained home rows; despejar() asks again with 1
+// only when nothing else is left.
+static int vitimaFria(int retidos) {
   int melhor = -1; unsigned long menor = ~0UL;
-  int frio = 0;
-  { int nPf = 0, lru = -1; unsigned long m = ~0UL;
-    for (int i = 0; i < nMax; i++) {
-      if (itens[i].estado != PRONTO || quente(&itens[i]) || residente(&itens[i]) || !dePassagem(&itens[i])) continue;
-      nPf++;
-      if (itens[i].uso < m) { m = itens[i].uso; lru = i; }
-    }
-    if (nPf > NV_TEX_PASSAGEIROS_FRIOS) { melhor = lru; frio = 1; goto sai; } }
   for (int i = 0; i < nMax; i++) {
-    if (itens[i].estado != PRONTO || residente(&itens[i])) continue;
-    if (quente(&itens[i])) { if (frio) continue; }
-    else if (!frio) { frio = 1; melhor = -1; menor = ~0UL; }
+    if (itens[i].estado != PRONTO || residente(&itens[i]) || quente(&itens[i])) continue;
+    if (!retidos && retido(&itens[i])) continue;
     // Prefer a cold poster/backdrop before discarding a successfully loaded
     // title logo. Logos remain bounded by the same byte/slot budgets.
     if (melhor >= 0 && itens[i].logo && !itens[melhor].logo) continue;
-    if (melhor < 0 || (!itens[i].logo && itens[melhor].logo) ||
-        distancia(&itens[i]) > distancia(&itens[melhor]) ||
-        (distancia(&itens[i]) == distancia(&itens[melhor]) && itens[i].uso < menor)) {
+    int d = distanciaVitima(&itens[i]), dm = melhor >= 0 ? distanciaVitima(&itens[melhor]) : 0;
+    if (melhor < 0 || (!itens[i].logo && itens[melhor].logo) || d > dm ||
+        (d == dm && itens[i].uso < menor)) {
       menor = itens[i].uso; melhor = i;
     }
   }
+  return melhor;
+}
+
+static int despejar(int forcar) {
+  int melhor = -1;
+  { int nPf = 0, lru = -1; unsigned long m = ~0UL;
+    for (int i = 0; i < nMax; i++) {
+      if (itens[i].estado != PRONTO || quente(&itens[i]) || residente(&itens[i]) ||
+          retido(&itens[i]) || !dePassagem(&itens[i])) continue;
+      nPf++;
+      if (itens[i].uso < m) { m = itens[i].uso; lru = i; }
+    }
+    if (nPf > NV_TEX_PASSAGEIROS_FRIOS) { melhor = lru; goto sai; } }
+  // Hot artwork is never a victim: the picker may already hold its GLuint for
+  // this frame. Requests retry next frame when only hot/resident art is left.
+  melhor = vitimaFria(0);
+  if (melhor < 0) melhor = vitimaFria(1);
 sai:
   if (melhor < 0) return -1;
   (void)forcar;
-  if (!frio) return -1;
   tex_despejos++; tex_despejos_total++;
-  if (!frio) { tex_despejos_quentes++; tex_despejos_quentes_total++; }
 #ifdef NV_TEX_POLITICA_TPK
   met.despejos++;
   if (itens[melhor].card) metAnelPor(met.despejados, &met.despIdx, itens[melhor].hash);
@@ -5053,8 +5101,15 @@ int tex_lookahead_pedir(const char *caminho, float largura) {
 #else
   int repouso = !emVoo() && filaIni == filaFim && decIni == decFim;
 #endif
-  int pode = i < 0 && livre > 0 && adiante < 12 &&
-             !pressaoAtiva() && bytesUsados-coldBytes < orcamento * 3 / 4 &&
+  // Same gate as row residency (residenciaLigada): on .tpk the middle memory
+  // band keeps preloading the next rows, measured against the EFFECTIVE cap
+  // (limiteBytes) so speculation never pushes past what the band allows.
+#ifdef NV_TEX_POLITICA_TPK
+  int memOk = residenciaLigada() && bytesUsados - coldBytes < limiteBytes() * 3 / 4;
+#else
+  int memOk = !pressaoAtiva() && bytesUsados - coldBytes < orcamento * 3 / 4;
+#endif
+  int pode = i < 0 && livre > 0 && adiante < 12 && memOk &&
              (gradeMovendo ? emVoo() < limite : repouso);
   SDL_UnlockMutex(mtx);
   if (!pode) return 0;

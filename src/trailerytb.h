@@ -37,6 +37,24 @@ int         trailerytb_respondeu(const char *id);
 // in order; *pronto 0 = still waiting on one.
 int         trailerytb_1080p(const char *id);
 const char *trailerytb_primeiro_1080p(const char *const *ids, int n, int *pronto);
+// THE PICK, background and fullscreen alike (02/12/2026): the first of `ids`
+// (best ranked first) at 1080p or better, as trailerytb_primeiro_1080p; when
+// none is, *reserva gets the tallest of them (NULL = nothing playable), for
+// trailerfonte to play only after every better source came up empty. Videos
+// already measured (trailerytb_qualidade) are judged without a lookup.
+const char *trailerytb_escolher(const char *const *ids, int n, int *pronto, const char **reserva);
+// What an earlier HLS answer measured for `id` (kept for days, on disk): the
+// tallest picture this player gets. 0 = never measured, or too long ago.
+int         trailerytb_qualidade(const char *id, int *larg, int *alt);
+int         trailerytb_eh_1080p(int larg, int alt);
+// Where lookups and quality survive a relaunch (and, without a local server,
+// where the reduced playlist is written for file:// playback). Call once,
+// AFTER trailerytb_definir_local: a saved local url is rebuilt on its port.
+void        trailerytb_definir_cache(const char *dir);
+// The player failed on `url` (a YouTube answer, or anything else: then
+// nothing happens). Its cached answer is dropped, here and on disk, so the
+// next ask looks it up again (the signed urls are bound to the IP).
+void        trailerytb_esquecer_url(const char *url);
 // 1 while YouTube is rate limiting and lookups are paused.
 int         trailerytb_bloqueado(void);
 // THE PLAYLIST THE TV GETS (20/11/2026): with a local server (main.c wires
@@ -72,5 +90,10 @@ int  trailerytb_hls_melhor(const char *m3u8, long *banda);
 int  trailerytb_hls_reduzir(const char *m3u8, char *out, size_t n, int *altura);
 // Seconds-since-epoch expiry written in a googlevideo / manifest url, 0 = none.
 long trailerytb_expira(const char *url);
+#ifdef NUVIO_TRAILERYTB_TEST
+void trailerytb_teste_resposta(const char *id, const char *url, int larg, int alt, int hls);
+void trailerytb_teste_esquecer(void);
+void trailerytb_teste_expirar_urls(void);
+#endif
 
 #endif

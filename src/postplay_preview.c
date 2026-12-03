@@ -50,17 +50,17 @@ static int urlAceita(const char *u){
 int postplay_preview_supported(void){return backend_supported();}
 void postplay_preview_close(void){if(opened)backend_close();current[0]=0;since=openedAt=0;asked=opened=failed=openedQual=0;falhas=0;}
 static TrailerDecisao escolher(const char *id,int venceu,const char **u,int *qual){
- TrailerCandidatos c;char cand[4][16];const char *ids[4];int n,i,pronto=1,aj=trailerfonte_ajuste();
+ TrailerCandidatos c;char cand[EX_TRAILER_MAX][16];const char *ids[EX_TRAILER_MAX];int n,i,pronto=1,aj=trailerfonte_ajuste();
  memset(&c,0,sizeof c);
  c.apple=trailerapple_url(id);c.appleRespondeu=trailerapple_respondeu(id)||venceu;
  if(falhas&(1u<<TRF_APPLE)){c.apple=NULL;c.appleRespondeu=1;c.appleFalhou=1;}
  if(trailerfonte_pede_imdb(aj,0)&&!(falhas&(1u<<TRF_IMDB))){c.imdb=trailerimdb_url(id,NULL);c.imdbRespondeu=trailerimdb_respondeu(id)||venceu;}
  else c.imdbRespondeu=1;
- n=extras_hero_trailers_proprios(id,cand,4);
+ n=extras_hero_trailers_proprios(id,cand,EX_TRAILER_MAX);
  for(i=0;i<n;i++)ids[i]=cand[i];
- c.youtube=n?trailerytb_primeiro_1080p(ids,n,&pronto):NULL;
+ c.youtube=n?trailerytb_escolher(ids,n,&pronto,&c.youtubeReserva):NULL;
  c.youtubeRespondeu=venceu||(n?pronto:extras_hero_trailer_respondeu(id));
- if(falhas&(1u<<TRF_YOUTUBE)){c.youtube=NULL;c.youtubeRespondeu=1;}
+ if(falhas&(1u<<TRF_YOUTUBE)){c.youtube=c.youtubeReserva=NULL;c.youtubeRespondeu=1;}
  return trailerfonte_escolher_destaque(aj,0,&c,u,qual);
 }
 void postplay_preview_draw(const PostplayPreviewItem *it,int enabled,unsigned delay,Uint32 now,GfxRect image){

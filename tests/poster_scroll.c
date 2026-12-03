@@ -139,9 +139,17 @@ static double perdaEm[ROWS][COLS];
 static double esperaRecarga[4096]; static int nRecarga;
 
 typedef struct { long visiveis, comTex; } Fase;
-static Fase fases[8];
-static const char *nomeFase[8] = {"cold-dwell", "down-1", "bottom", "up-1", "top",
-                                  "down-2", "up-2", "top-2"};
+static Fase fases[12];
+static const char *nomeFase[12] = {"cold-dwell", "down-1", "bottom", "up-1", "top",
+                                   "down-2", "up-2", "top-2", "pre-detail", "detail",
+                                   "return", "return-1st"};
+/* PS_DETAIL=1: after top-2, settle on row 6, open a details page (home is not
+ * drawn: app.c skips home_desenhar while detail_cobre_tela) that shows a
+ * backdrop, then episodes (640 px stills), cast (185 px) and related posters
+ * (212 px) one section at a time, then come back. "return-1st" is the first
+ * home frame after closing: anything below 100% is a grey card the person
+ * had already seen loaded. */
+static int emDetalhe, detSecao;
 static double frameMs[20000]; static int nFrame;
 
 static float scrollY = 0.0f, velY = 0.0f;
@@ -182,6 +190,21 @@ static void homePrecarregarVertical(void) {
     }
   }
   tex_grade_movendo(0); tex_grade_velocidade(0); tex_pedido_fora(0);
+}
+
+static void desenharDetalhe(int fase) {
+  static const struct { const char *nome; int n; float larg; } sec[3] = {
+    {"ep", 12, 640.0f}, {"cast", 16, 185.0f}, {"rel", 20, 212.0f}};
+  char u[160];
+  snprintf(u, sizeof u, "https://img.example/hero/detail.jpg");
+  (void)tex_obter_hero(u);
+  /* PS_DET_X: heavier details pages (a full season of stills, long cast). */
+  int n = sec[detSecao].n * (getenv("PS_DET_X") ? atoi(getenv("PS_DET_X")) : 1);
+  for (int k = 0; k < n; k++) {
+    snprintf(u, sizeof u, "https://img.example/detail/%s%d.jpg", sec[detSecao].nome, k);
+    GLuint tx = tex_obter_larg(u, sec[detSecao].larg);
+    fases[fase].visiveis++; if (tx) fases[fase].comTex++;
+  }
 }
 
 static void desenhar(int fase, double t) {
@@ -246,10 +269,9 @@ static void quadro(int fase) {
     scrollY += (alvo - scrollY) * 0.22f;
     if (fabsf(alvo - scrollY) < 0.3f) scrollY = alvo;
     velY = (scrollY - antes) * 60.0f; }
-  homeResidencia();
-  homePrecarregarVertical();
+  if (!emDetalhe) { homeResidencia(); homePrecarregarVertical(); }
   m3 = agoraMs();
-  if (heroLigado) {   /* home.c: focused hero every frame + heroAquecerVizinhos once per focus */
+  if (heroLigado && !emDetalhe) {   /* home.c: focused hero every frame + heroAquecerVizinhos once per focus */
     static int vizDe = -1; char u[160];
     heroUrl(u, foco); (void)tex_obter_hero(u);
     if (vizDe != foco) {
@@ -259,7 +281,7 @@ static void quadro(int fase) {
     }
   }
   m4 = agoraMs();
-  desenhar(fase, ini - t0);
+  if (emDetalhe) desenharDetalhe(fase); else desenhar(fase, ini - t0);
   double fim = agoraMs();
   if (nFrame < 20000) frameMs[nFrame++] = fim - ini;
   anotarPior((QuadroFases){fim - ini, m1 - ini, m2 - m1, m4 - m2, fim - m4, fase, ini - t0});
@@ -319,6 +341,18 @@ int main(int argc, char **argv) {
   rolar(5, 0, ROWS - 1, passo);
   rolar(6, ROWS - 1, 0, passo);
   dwell(7, 2500);
+  if (getenv("PS_DETAIL")) {
+    rolar(8, 0, 6, passo);
+    dwell(8, 3000);
+    { int lost = 0; for (int r = 0; r < ROWS; r++) for (int c = 0; c < COLS; c++) lost += perdeu[r][c];
+      emDetalhe = 1;
+      for (detSecao = 0; detSecao < 3; detSecao++) dwell(9, getenv("PS_DET_MS") ? atoi(getenv("PS_DET_MS")) : 3500);
+      emDetalhe = 0;
+      quadro(11);
+      dwell(10, 1500);
+      int depois = 0; for (int r = 0; r < ROWS; r++) for (int c = 0; c < COLS; c++) depois += perdeu[r][c];
+      printf("[ps] detail round trip: home reloads on return=%d\n", depois - lost); }
+  }
 
   /* cold load latency of the first screen */
   double lat[ROWS * COLS]; int nl = 0, nunca = 0;
@@ -353,7 +387,7 @@ int main(int argc, char **argv) {
     }
   printf("[ps] all-seen posters=%d load p50=%.0f ms p90=%.0f ms never-loaded=%d\n",
          nl + nunca, pct(lat, nl, .5), pct(lat, nl, .9), nunca);
-  for (int k = 0; k < 8; k++)
+  for (int k = 0; k < (getenv("PS_DETAIL") ? 12 : 8); k++)
     printf("[ps] phase %-10s visible card-frames=%6ld with texture=%5.1f%%\n", nomeFase[k],
            fases[k].visiveis, fases[k].visiveis ? 100.0 * fases[k].comTex / fases[k].visiveis : 0);
   { int lost = 0, refetch = 0, distinct = 0;
