@@ -178,6 +178,7 @@ extern int trakt_scrobble_alvo(int, const TraktScrobbleAlvo *, double, double,
 // final". A regra e os degraus estao em salto.h.
 #include "salto.h"
 #include "seekgesto.h"    // .tpk: seek gesture (owner-tuned values, SEEKG_PADRAO)
+#include "seekfita.h"     // the scrub filmstrip: a centred reel of 10 s thumbnails
 #include "video_seekretry.h"
 #include "juntos.h"       // Watch Together: o relogio da sala manda no play/pausa/seek
 #include "juntos_sync.h"
@@ -430,6 +431,7 @@ static _Atomic unsigned preTituloTokens;
 #endif
 static float posSeg = 0.0f;
 static double seekrAlvo = -1.0;   // see seekrMiniatura
+static SeekFita rolo;              // the scrub filmstrip's reel (seekfita.h), alive while seeking
 // Relogio da LEGENDA (#92): posSeg e o ultimo currentTime do pipeline, que na
 // C9 chega a cada ~200 ms. A legenda desenhada com ele andava aos degraus e em
 // media 100 ms atras; relogio.c interpola entre as amostras.
@@ -4993,6 +4995,11 @@ void player_atualizar(float dt, Uint32 agora) {
   }
 #endif
   if (scrubbing && agora - scrubUltimo > salto_fim_ms(ajustes_seekr_ligado())) terminarSalto();
+  // The filmstrip follows the selection while the person seeks (and while the
+  // bar still glides to it after the commit).
+  if ((scrubbing || posVisSolto) && !ehCanal() && duracaoSeg > 0.0f)
+    seekfita_passo(&rolo, posSeg, dt, 0.0f, duracaoSeg);
+  else seekfita_zerar(&rolo);
 
   medirAssistido();
     { static Uint32 vodPosEm; static double vodPos; static int vodLogado;
@@ -5053,7 +5060,12 @@ void player_atualizar(float dt, Uint32 agora) {
     // da folha por ela) e uma vez por titulo — seekr_pedir ignora o repetido.
     if (d > 60.0 && video_pronto() && !ehCanal() && ajustes_seekr_ligado()) {
       const CatItem *cs = item();
+#ifdef NV_MINIATURAS
+      // Made on this TV from the file itself (miniatura.c): no IMDb id needed.
+      if (cs)
+#else
       if (cs && !strncmp(cs->imdb, "tt", 2))
+#endif
         seekr_pedir(cs->imdb, strcmp(cs->tipo, "series") ? 0 : epT,
                     strcmp(cs->tipo, "series") ? 0 : epE, (long)(d * 1000.0));
     }
@@ -5574,6 +5586,85 @@ static void deltaTexto(char *d, size_t n, double s) {
 // position, up to a slot later. While a real picture of this point is on
 // screen, this is the video time it was taken at, and the seek goes there.
 // (seekrAlvo is declared next to posSeg: terminarSalto reads it.)
+// THE FILMSTRIP (option A, owner 03/12/2026; design/filmstrip): a reel of
+// one card per 10 s, centred on screen above the bar. The selected card stays
+// in the middle, larger, with a white border; the reel slides under it
+// (seekfita.h). Under it the time the seek lands on and the time left. A card
+// whose picture is not cut yet is a plain dark tile; the centre shows the last
+// picture used, dimmed, until its own arrives. Pictures: the centre first
+// (seekr_quadros, which also uploads), then the sides nearest-first
+// (seekr_quadro_lado, one crop in flight at a time).
+static void seekrFita(float yBarra, float a, int est) {
+  const float cx = NV_VTELA_W * 0.5f, cyq = yBarra - SEEKFITA_SOBRE_BARRA - SEEKFITA_CH * 0.5f;
+  GLuint tex[SEEKFITA_N];
+  double cue[SEEKFITA_N];
+  int dup[SEEKFITA_N], ordem[SEEKFITA_N], i, k, alvoI = -99, velho = 0;
+  double rotC;
+  if (!rolo.on) return;
+  for (i = 0; i < SEEKFITA_N; i++) { tex[i] = 0; cue[i] = -1.0; dup[i] = 0; ordem[i] = i - 3; }
+  for (i = -3; i <= 3; i++) if (seekfita_e_alvo(&rolo, i)) alvoI = i;
+  // The centre: where the seek lands (the picture shown is the frame landed on).
+  { GLuint t0 = 0; double c0 = -1.0;
+    if (est == SEEKR_PRONTO) seekr_quadros(rolo.alvo, 1, &t0, &c0);
+    velho = t0 && seekr_quadro_velho();
+    if (t0 && c0 >= 0.0 && !velho) seekrAlvo = c0 - ajustes_seekr_ajuste_s();
+    rotC = c0 >= 0.0 ? c0 : (double)rolo.alvo + ajustes_seekr_ajuste_s();
+    if (alvoI > -99) { tex[alvoI + 3] = t0; cue[alvoI + 3] = c0; } }
+  // The sides, nearest the centre first.
+  for (i = 1; i < SEEKFITA_N; i++)
+    for (k = i; k > 0 && fabsf(seekfita_lugar(&rolo, ordem[k])) < fabsf(seekfita_lugar(&rolo, ordem[k - 1])); k--) {
+      int t = ordem[k]; ordem[k] = ordem[k - 1]; ordem[k - 1] = t; }
+  for (k = 0; k < SEEKFITA_N; k++) {
+    i = ordem[k];
+    if (i == alvoI || est != SEEKR_PRONTO || !seekfita_visivel(&rolo, i)) continue;
+    seekr_quadro_lado(seekfita_tempo(&rolo, i), &tex[i + 3], &cue[i + 3]);
+  }
+  // A card showing the same picture as its neighbour on the centre's side
+  // (thumbnails sparser than 10 s) is not drawn twice.
+  for (i = -3; i <= 3; i++) {
+    int viz = alvoI > -99 ? (i > alvoI ? i - 1 : i < alvoI ? i + 1 : i) : i;
+    if (viz != i && viz >= -3 && viz <= 3 && tex[i + 3] && cue[i + 3] >= 0.0 && fabs(cue[i + 3] - cue[viz + 3]) < 0.05)
+      dup[i + 3] = 1;
+  }
+  // A soft veil behind the strip, so the cards read over any picture.
+  gfx_rect((GfxRect){ 0, cyq - SEEKFITA_CH, NV_VTELA_W, NV_VTELA_H - (cyq - SEEKFITA_CH) }, 0, GFX_VEU_BAIXO,
+           0, 0, 0, 0, 0, 0, 0, 0.45f * a);
+  // Sides first, the centre card last (on top while it slides).
+  for (k = SEEKFITA_N - 1; k >= 0; k--) {
+    float d, ad, w, h, x, y, ca;
+    i = ordem[k];
+    if (!seekfita_visivel(&rolo, i) || dup[i + 3]) continue;
+    d = seekfita_lugar(&rolo, i); ad = fabsf(d);
+    w = seekfita_largura(ad); h = w * 9.0f / 16.0f;
+    x = seekfita_x(cx, d) - w * 0.5f; y = cyq - h * 0.5f;
+    if (x + w < 0.0f || x > NV_VTELA_W) continue;
+    ca = ad >= 1.0f ? SEEKFITA_LADO_ALFA : 1.0f + (SEEKFITA_LADO_ALFA - 1.0f) * ad;
+    if (ad < 1.0f) {                      // the white border, fading as the card leaves the centre
+      const float b = SEEKFITA_BORDA;
+      gfx_cor((GfxRect){ x - b, y - b, w + b * 2.0f, h + b * 2.0f }, (16.0f + b) / (h + b * 2.0f),
+              1, 1, 1, a * (1.0f - ad));
+    }
+    if (tex[i + 3]) {
+      gfx_tex_aspect_atual = 16.0f / 9.0f;
+      gfx_rect((GfxRect){ x, y, w, h }, tex[i + 3], GFX_CARD, 0, 0, 0, 16.0f / h, 0, 0, 0,
+               a * ca * (i == alvoI && velho ? 0.7f : 1.0f));
+      gfx_tex_aspect_atual = 0.0f;
+    } else {
+      gfx_cor((GfxRect){ x, y, w, h }, 16.0f / h, 0.145f, 0.149f, 0.172f, a * (ad < 1.0f ? 1.0f : 0.85f));
+    }
+  }
+  // Under the centre: the landing time and the time left.
+  { char t[24], r[32], d[24];
+    plrui_tempo(t, sizeof t, rotC);
+    plrui_tempo(d, sizeof d, duracaoSeg - rotC > 0.0 ? duracaoSeg - rotC : 0.0);
+    snprintf(r, sizeof r, "\xe2\x88\x92%s", d);
+    { TxtLinha lt = txt_linha(TXT_G26B, t, 243, 242, 239, 255);
+      TxtLinha lr = txt_linha(TXT_G18M, r, 243, 242, 239, 140);
+      float tw = (float)lt.w + 12.0f + (float)lr.w, ty = cyq + SEEKFITA_CH * 0.5f + 16.0f;
+      txt_desenhar_alpha(lt, cx - tw * 0.5f, ty, a);
+      txt_desenhar_alpha(lr, cx - tw * 0.5f + lt.w + 12.0f, ty + (float)(lt.h - lr.h) * 0.5f + 2.0f, a); } }
+}
+
 static void seekrMiniatura(float bx, float bw, float frac, float yBarra, float a) {
   seekrAlvo = -1.0;
   GLuint t[3] = { 0, 0, 0 };
@@ -5590,6 +5681,7 @@ static void seekrMiniatura(float bx, float bw, float frac, float yBarra, float a
   }
   seekr_definir_ajuste_ms((long)ajustes_seekr_ajuste_s() * 1000L);
   fita = ajustes_seekr_fita();
+  if (fita) { seekrFita(yBarra, a, est); return; }
   n = fita ? 3 : 1;
   { float pv = posVisSolto ? posVis : posSeg;
   if (est == SEEKR_PRONTO) seekr_quadros(pv, n, t, cue);

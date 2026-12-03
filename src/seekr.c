@@ -1,3 +1,8 @@
+// The Samsung .tpk (Tizen 6+) and Android make their thumbnails on the
+// device (miniatura.c serves the same seekr_* calls there, miniplat.h); the
+// Seekr API is not built into them.
+#include "miniplat.h"
+#ifndef NV_MINIATURAS
 #include "seekr.h"
 #include "seekrvtt.h"
 #include "rede.h"
@@ -43,8 +48,10 @@ static SDL_Surface   *folhaSup;
 static char          *jpgBytes; static long jpgN; static int jpgIdx = -1;
 static unsigned       jpgG;
 
-// Recortes prontos, esperando o upload no fio de desenho.
-#define SK_SLOTS 4
+// Recortes prontos, esperando o upload no fio de desenho. 16 texturas de
+// 320x180 (~3,7 MB): os 7 cartoes da fita de busca (seekfita.h) e folga para
+// os que acabaram de sair da tela, sem refazer recorte a cada vai e volta.
+#define SK_SLOTS 16
 typedef struct { unsigned char *px; int w, h, cue; unsigned g; } Pronto;
 static Pronto prontos[SK_SLOTS];
 static int    emVoo;       // 1 = um fio de recorte trabalhando
@@ -467,6 +474,7 @@ int seekr_quadro_velho(void) { return quadroVelho; }
 #ifdef NV_SHOT_HOOKS
 // Capturas: quadros fixos (anterior, atual, seguinte), sem rede nem cota.
 static int shotVelho;
+static GLuint (*shotLado)(double, double *);
 static GLuint shotTex[3];
 static double shotCue[3];
 void seekr_shot(int est, const GLuint *t, const double *cue, int velho) {
@@ -484,6 +492,11 @@ int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) {
   if (n > 3) n = 3;
 #ifdef NV_SHOT_HOOKS
   if (shotEstado) {
+    if (n == 1 && shotLado) {   // the filmstrip's centre: the picture of this position
+      texs[0] = shotLado(posSeg, cueSeg);
+      quadroVelho = shotVelho;
+      return texs[0] != 0;
+    }
     (void)posSeg;
     for (k = 0; k < n; k++) {
       int o = n == 1 ? 1 : k;
@@ -583,6 +596,47 @@ int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg) {
   return achou;
 }
 
+#ifdef NV_SHOT_HOOKS
+void seekr_shot_lado(GLuint (*fn)(double posSeg, double *cueSeg)) { shotLado = fn; }
+#endif
+// Um cartao lateral da fita: a textura da PROPRIA cue de `posSeg` ou 0 (nunca
+// a ultima usada no lugar). Pede o recorte so quando nenhum esta em voo:
+// quem chama pede o centro primeiro (seekr_quadros), e o centro vence.
+int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg) {
+  Recorte *pedir = NULL;
+  int i, sl = -1, j, pend = 0;
+  unsigned g;
+  *tex = 0; if (cueSeg) *cueSeg = -1.0;
+#ifdef NV_SHOT_HOOKS
+  if (shotEstado) { if (shotLado) *tex = shotLado(posSeg, cueSeg); return *tex != 0; }
+#endif
+  pthread_mutex_lock(&trava);
+  g = geracao;
+  if (estado != SEEKR_PRONTO || expiraUtc <= (long long)time(NULL) ||
+      (Sint32)(expiraTick - SDL_GetTicks()) <= 0) { pthread_mutex_unlock(&trava); return 0; }
+  i = seekr_vtt_cue(&vtt, (long)(posSeg * 1000.0) + ajusteMs);
+  if (i >= 0) {
+    const SeekrCue *q = &vtt.cues[i];
+    if (cueSeg) *cueSeg = q->ini / 1000.0;
+    sl = slotDe(i, g);
+    for (j = 0; j < SK_SLOTS; j++) if (prontos[j].px && prontos[j].g == g && prontos[j].cue == i) pend = 1;
+    if (sl < 0 && !pend && !emVoo && (pedir = calloc(1, sizeof *pedir)) != NULL) {
+      snprintf(pedir->url, sizeof pedir->url, "%s", vtt.folhas[q->folha]);
+      pedir->folha = q->folha; pedir->cue = i;
+      pedir->x = q->x; pedir->y = q->y; pedir->w = q->w; pedir->h = q->h;
+      pedir->g = g; emVoo = 1;
+    }
+  }
+  pthread_mutex_unlock(&trava);
+  if (pedir) {
+    pthread_t fio;
+    if (pthread_create(&fio, NULL, recortar, pedir) == 0) pthread_detach(fio);
+    else { free(pedir); pthread_mutex_lock(&trava); emVoo = 0; pthread_mutex_unlock(&trava); }
+  }
+  if (sl >= 0) { *tex = slots[sl].tex; slots[sl].uso = relogioUso; }
+  return *tex != 0;
+}
+
 GLuint seekr_quadro(double posSeg, double *cueSeg) {
   GLuint t = 0;
   seekr_quadros(posSeg, 1, &t, cueSeg);
@@ -609,3 +663,6 @@ int seekr_validar(const char *c) {
   free(corpo);
   return r;
 }
+#else
+typedef int seekr_fora_daqui;   // ISO C: a translation unit must not be empty
+#endif

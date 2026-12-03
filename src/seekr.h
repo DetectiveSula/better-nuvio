@@ -17,6 +17,7 @@
 #define NV_SEEKR_H
 #include "gl_compat.h"
 #include "seekrquota.h"
+#include "miniplat.h"
 #include <stddef.h>
 
 enum {
@@ -72,6 +73,20 @@ GLuint seekr_quadro(double posSeg, double *cueSeg);
 // texs[0..2] e cueSeg[0..2] nessa ordem (0 / -1 onde nao ha). 1 quando ha a
 // atual (ou a anterior a ela, enquanto a nova nao chega).
 int seekr_quadros(double posSeg, int n, GLuint *texs, double *cueSeg);
+// Um cartao lateral da fita de busca (seekfita.h): como seekr_quadros(posSeg,
+// 1, ...), mas nunca devolve outra miniatura no lugar (tex 0 enquanto a dele
+// nao chega) e so pede o recorte quando nenhum outro esta em voo. Chamar
+// DEPOIS do seekr_quadros do centro, que e quem faz os uploads.
+int seekr_quadro_lado(double posSeg, GLuint *tex, double *cueSeg);
+#ifdef NV_MINIATURAS
+// Made on the device only (miniatura.c): where a seek lands on the made
+// thumbnails, loading the tiles around the next landing within the upload
+// budget, and the chapter starts made first. Unused by the player for now.
+double seekr_encaixe(double posSeg, double de, double ate);
+void seekr_preparar(double posSeg);
+void seekr_capitulos(const double *iniSeg, int n, double durSeg);
+int  seekr_capitulo_quadros(const int *idx, int n, GLuint *texs);
+#endif
 // 1 quando a atual do ultimo seekr_quadros e a ULTIMA USADA, no lugar da que
 // ainda esta chegando (a tela mostra que esta carregando).
 int seekr_quadro_velho(void);
@@ -79,6 +94,8 @@ int seekr_quadro_velho(void);
 // Capturas: `est` (SEEKR_*), os quadros anterior/atual/seguinte fixos e se a
 // atual e a "ultima usada".
 void seekr_shot(int est, const GLuint *t, const double *cue, int velho);
+// Capturas: quem responde seekr_quadro_lado enquanto seekr_shot esta ligado.
+void seekr_shot_lado(GLuint (*fn)(double posSeg, double *cueSeg));
 #endif
 // Fim do avanco: solta a folha DECODIFICADA (3200x1800, ~22 MB medidos) e fica
 // so o JPEG, para a proxima busca na mesma folha nao ir a rede.
