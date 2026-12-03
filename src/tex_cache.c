@@ -309,6 +309,7 @@ static int uplY;
 static int uplNiveis;
 // Libera a superficie de um item com os niveis da piramide da CPU (abaixo).
 static void liberarSup(SDL_Surface *s);
+static void lembrancasLiberar(void);
 // Bytes baixados que ainda nao foram consumidos pelo decode (LG e Tizen).
 static void soltarBruto(Item *it) {
   free(it->bruto); it->bruto = NULL; it->nBruto = 0; it->urlCache[0] = 0;
@@ -4571,6 +4572,7 @@ void tex_encerrar(void) {
   // e os seguintes so veem mtx NULL depois deste encerramento completo.
   (pthread_mutex_lock(&vidaMtx));
 #endif
+  lembrancasLiberar();
   if (uplTex) (glDeleteTextures(1, &uplTex));
   uplTex = 0; uplIdx = -1; uplSup = NULL; uplY = 0; uplNiveis = 0;
   for (int i = 0; i < nMax; i++) {
@@ -5470,6 +5472,95 @@ static int envioFalhou(int alvo, GLuint t, SDL_Surface *sup) {
 
 // Publica a textura `t` (ja com todos os pixels) no item `alvo`. Chamada sem
 // a trava; `sup` ja saiu do item.
+// LEMBRANCAS: A POSTER ALREADY SEEN NEVER SHOWS THE LOADING CARD AGAIN (owner,
+// 3 Dec 2026). The S90C (MemTotal 1774 MB, 96 MB texture budget, MemAvailable
+// ~200 MB) evicted up to 102 textures per 5 s while browsing, and a poster seen
+// a moment ago came back through the disk (p50 46 ms, p90 up to 1.4 s) showing
+// the skeleton. Every card texture published here also leaves a tiny copy
+// (longest side 48 px, ~9 KB) in a fixed table of NV_LEMBRA_N; while the full
+// texture is gone, the card draws that copy, soft, and the sharp one fades in
+// over it. ~7 MB of GPU for 768 posters, outside the texture budget on purpose:
+// eviction must never take these. Draw thread only (tex_bombear and the draw
+// both run on it), so no lock.
+#define NV_LEMBRA_N    768
+#define NV_LEMBRA_LADO 48
+typedef struct { unsigned long long h; GLuint tex; float aspecto; Uint32 uso; } Lembranca;
+static Lembranca lembrancas[NV_LEMBRA_N];
+static Uint32 lembraRelogio;
+static unsigned long long lembraHash(const char *s) {
+  unsigned long long h = 1469598103934665603ULL;
+  for (; *s; s++) { h ^= (unsigned char)*s; h *= 1099511628211ULL; }
+  return h ? h : 1;
+}
+static void lembrancaGuardar(const char *caminho, const SDL_Surface *sup) {
+  unsigned char px[NV_LEMBRA_LADO * NV_LEMBRA_LADO * 4];
+  int alvo = -1, velho = 0, tw, th;
+  if (!caminho || !*caminho || !sup || !sup->pixels || !sup->format ||
+      sup->format->BytesPerPixel != 4 || sup->w < 2 || sup->h < 2) return;
+  unsigned long long h = lembraHash(caminho);
+  for (int i = 0; i < NV_LEMBRA_N; i++) {
+    if (lembrancas[i].h == h) { alvo = i; break; }
+    if (lembrancas[i].uso < lembrancas[velho].uso) velho = i;
+  }
+  if (alvo < 0) alvo = velho;
+  float asp = (float)sup->w / (float)sup->h;
+  if (asp >= 1.0f) { tw = NV_LEMBRA_LADO; th = (int)(NV_LEMBRA_LADO / asp + 0.5f); }
+  else { th = NV_LEMBRA_LADO; tw = (int)(NV_LEMBRA_LADO * asp + 0.5f); }
+  if (tw < 2) tw = 2;
+  if (th < 2) th = 2;
+  // Box average of each cell, at most 4x4 samples per cell.
+  for (int ty = 0; ty < th; ty++) {
+    int y0 = ty * sup->h / th, y1 = (ty + 1) * sup->h / th;
+    if (y1 <= y0) y1 = y0 + 1;
+    int sy = (y1 - y0) / 4 > 1 ? (y1 - y0) / 4 : 1;
+    for (int tx = 0; tx < tw; tx++) {
+      int x0 = tx * sup->w / tw, x1 = (tx + 1) * sup->w / tw;
+      if (x1 <= x0) x1 = x0 + 1;
+      int sx = (x1 - x0) / 4 > 1 ? (x1 - x0) / 4 : 1;
+      unsigned soma[4] = {0, 0, 0, 0}, n = 0;
+      for (int y = y0; y < y1; y += sy) {
+        const unsigned char *linha = (const unsigned char *)sup->pixels + (size_t)y * (size_t)sup->pitch;
+        for (int x = x0; x < x1; x += sx) {
+          const unsigned char *p = linha + (size_t)x * 4;
+          soma[0] += p[0]; soma[1] += p[1]; soma[2] += p[2]; soma[3] += p[3]; n++;
+        }
+      }
+      unsigned char *d = px + ((size_t)ty * (size_t)tw + (size_t)tx) * 4;
+      for (int c = 0; c < 4; c++) d[c] = (unsigned char)(soma[c] / n);
+    }
+  }
+  if (!lembrancas[alvo].tex) glGenTextures(1, &lembrancas[alvo].tex);
+  if (!lembrancas[alvo].tex) return;
+  glBindTexture(GL_TEXTURE_2D, lembrancas[alvo].tex);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  gfx_tex_esquecer(0);
+  lembrancas[alvo].h = h;
+  lembrancas[alvo].aspecto = asp;
+  lembrancas[alvo].uso = ++lembraRelogio;
+}
+GLuint tex_lembranca(const char *caminho, float *aspecto) {
+  if (!caminho || !*caminho) return 0;
+  unsigned long long h = lembraHash(caminho);
+  for (int i = 0; i < NV_LEMBRA_N; i++)
+    if (lembrancas[i].h == h && lembrancas[i].tex) {
+      lembrancas[i].uso = ++lembraRelogio;
+      if (aspecto) *aspecto = lembrancas[i].aspecto;
+      return lembrancas[i].tex;
+    }
+  return 0;
+}
+static void lembrancasLiberar(void) {
+  for (int i = 0; i < NV_LEMBRA_N; i++)
+    if (lembrancas[i].tex) glDeleteTextures(1, &lembrancas[i].tex);
+  memset(lembrancas, 0, sizeof lembrancas);
+  lembraRelogio = 0;
+}
+
 static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
                           Uint32 glMs, Uint32 filaWait, const char *uploadPath) {
     // Mipmaps servem a duas coisas: reduzir o serrilhado quando a arte aparece
@@ -5575,9 +5666,14 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
   }
   itens[alvo].metPedidoEm = 0;
 #endif
+  // The item's full URL (uploadPath is cut at 512): the draw looks it up by it.
+  static char lemCaminho[NV_TEX_URL_MAX];
+  int ehCard = itens[alvo].card;
+  if (ehCard) snprintf(lemCaminho, sizeof lemCaminho, "%s", itens[alvo].caminho);
   bytesUsados += bytesTextura(&itens[alvo]);
   podar();
   SDL_UnlockMutex(mtx);
+  if (ehCard) lembrancaGuardar(lemCaminho, sup);
   { long uploadBytes = (long)sup->w * sup->h * 4;
     Uint32 uploadMs = SDL_GetTicks() - uploadEm;
     liberarSup(sup);

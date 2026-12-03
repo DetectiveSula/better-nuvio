@@ -93,6 +93,10 @@ GLuint tex_obter_logo_larg_qualquer(const char *caminho, float largLayout);
 // por volta varrem do cache as fileiras que a pessoa ainda vai rever. Ver a
 // nota em despejar(), tex_cache.c.
 GLuint tex_obter_passageira(const char *caminho, float largLayout);
+// A tiny soft copy (longest side 48 px) of a card poster that was shown
+// before, kept after its full texture is evicted; 0 if this URL never
+// published. `aspecto` gets the original width/height. Draw thread only.
+GLuint tex_lembranca(const char *caminho, float *aspecto);
 
 // Caminho do ARQUIVO local de uma URL, ou NULL enquanto ele nao chegou. Um
 // caminho que ja e local volta como veio. Nunca bloqueia: quando o arquivo
