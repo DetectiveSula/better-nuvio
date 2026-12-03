@@ -136,6 +136,14 @@ fi
 echo "[1/3] libnuvio.so (ARMv7 softfp, glibc <= 2.28)"
 ENVF=$(mktemp "${TMPDIR:-/tmp}/nuvio-tpk-env.XXXXXXXX"); trap 'rm -f "$ENVF"' EXIT
 tools/env.sh --env-file "$ENVF"
+# Without the account keys the app installs but login, sync and Family Watching
+# are off ("[nuvem] SEM CONFIGURACAO"). A clean worktree has no local.properties:
+# pass NUVIO_PROPERTIES=/path/to/local.properties. NUVIO_SEM_CHAVES=1 builds anyway.
+if ! grep -q '^NV_SUPABASE_URL=..*' "$ENVF" || ! grep -q '^NV_SUPABASE_ANON_KEY=..*' "$ENVF"; then
+  [ "${NUVIO_SEM_CHAVES:-}" = 1 ] || {
+    echo "tpk.sh: no account keys (NV_SUPABASE_URL/NV_SUPABASE_ANON_KEY empty). Set NUVIO_PROPERTIES=/path/to/local.properties, or NUVIO_SEM_CHAVES=1 for a keyless test build." >&2
+    exit 1; }
+fi
 # Better Nuvio's Samsung app (BetterNuv1.BetterNuvio) shares the Better Nuvio
 # release version line (android/better-version.txt) with the Android app: it
 # goes into the core's NV_VERSAO and the manifests' version below.
