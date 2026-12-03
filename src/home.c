@@ -7768,9 +7768,9 @@ static void pintarCartao(const CartaoFoco *k, float raio) {
             char selo[64];
             BadgeEstilo est = BADGE_NEUTRO;
             continuar_selo(cItem, 1, (long long)time(NULL) * 1000LL, selo, sizeof selo, &est);
-            float pad = NV_CW_PAD * (w / NV_DESTAQUE_W);
-            if (selo[0] && badge_largura_estilo(selo, est) <= w - pad * 2)
-              badge_desenhar(px + w - pad - badge_largura_estilo(selo, est), py + pad, selo, est, 1.0f);
+            float in = 16.0f * (w / NV_DESTAQUE_W), max = w - in * 2;
+            if (selo[0])
+              badge_cw_desenhar(px + w - in - badge_cw_largura(selo, max), py + in, selo, est, max, 1.0f);
           }
           if (tipo == FILEIRA_RETORNO)
             continuar_desenhar(cItem, (GfxRect){px, py, w, h}, raio);

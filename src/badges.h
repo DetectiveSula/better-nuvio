@@ -103,6 +103,10 @@ typedef enum {
 void badge_fundo_info(GfxRect r, float a);
 float badge_info_largura(const char *texto, float maxW);
 float badge_info_desenhar(float x, float y, const char *texto, float maxW, float a);
+// Continue Watching status chip, as regular Nuvio draws it (all statuses).
+float badge_cw_largura(const char *texto, float maxW);
+float badge_cw_desenhar(float x, float y, const char *texto, BadgeEstilo estilo,
+                        float maxW, float a);
 float badge_largura(const char *texto);
 // The same, for a given style: the release badges (New Episode / New Season)
 // are taller, bold, in caps and carry a dot, so they measure differently.

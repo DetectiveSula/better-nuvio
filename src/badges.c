@@ -415,6 +415,35 @@ float badge_info_desenhar(float x, float y, const char *texto, float maxW, float
   txt_desenhar_alpha(l,x+BADGE_PADX,y+(r.h-l.h)*.5f,a);
   return r.w;
 }
+// CONTINUE WATCHING STATUS CHIP — regular Nuvio's `.home-continue-badge`
+// (modern layout): every status, release alerts included, in one chip:
+// rgba(19,19,19,.88), 8 px corners, 20 px text at 94 % white, 8 x 16 padding;
+// bold (owner, 3 Dec 2026) where the original is 500.
+// The text keeps its own case. Anchored by the top-left corner like the rest.
+// Owner, 3 Dec 2026: same chip, but New Episode is blue (#2563EB) and New
+// Season orange (#D97706), solid, white text.
+#define BADGE_CW_PADX  16.0f
+#define BADGE_CW_PADY   8.0f
+#define BADGE_CW_RAIO   8.0f
+static TxtLinha badgeCwLinha(const char *texto, float maxW) {
+  return txt_linha_corta(TXT_G20B, texto, 240, 240, 240, 255,
+                         fmaxf(1, maxW - BADGE_CW_PADX * 2));
+}
+float badge_cw_largura(const char *texto, float maxW) {
+  return (float)badgeCwLinha(texto, maxW).w + BADGE_CW_PADX * 2;
+}
+float badge_cw_desenhar(float x, float y, const char *texto, BadgeEstilo estilo,
+                        float maxW, float a) {
+  TxtLinha l = badgeCwLinha(texto, maxW);
+  float h = fmaxf(28.0f, (float)l.h + BADGE_CW_PADY * 2);
+  GfxRect r = { x, y, (float)l.w + BADGE_CW_PADX * 2, h };
+  float fr = 19 / 255.0f, fg = fr, fb = fr, fa = 0.88f;
+  if (estilo == BADGE_NOVO_EPISODIO) { fr = 0x25 / 255.0f; fg = 0x63 / 255.0f; fb = 0xEB / 255.0f; fa = 1; }
+  else if (estilo == BADGE_NOVA_TEMPORADA) { fr = 0xD9 / 255.0f; fg = 0x77 / 255.0f; fb = 0x06 / 255.0f; fa = 1; }
+  gfx_cor(r, BADGE_CW_RAIO / h, fr, fg, fb, fa * a);
+  txt_desenhar_alpha(l, x + BADGE_CW_PADX, y + (h - (float)l.h) * 0.5f, a);
+  return r.w;
+}
 // RELEASE BADGES (owner, 25 Nov 2026, option A "in caps"): New Episode / New
 // Season read from the sofa as a bolder pill than the meta badges: 34 px tall,
 // 21/700 in CAPS (idioma_maiusc_em, so accents and Cyrillic stay right), a

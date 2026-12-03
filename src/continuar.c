@@ -107,15 +107,12 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
   BadgeEstilo estilo = BADGE_NEUTRO;
   continuar_selo(ci, ajustes_cw_estilo() != 0, (long long)time(NULL) * 1000LL,
                  selo, sizeof selo, &estilo);
+  // Regular Nuvio's chip for every status (badge_cw_desenhar), 16 px in from
+  // the corner; New Episode blue and New Season orange (owner, 3 Dec 2026).
   if (selo[0]) {
-    if (estilo == BADGE_NEUTRO) {
-      float bw = badge_info_largura(selo, largura);
-      badge_info_desenhar(r.x + r.w - pad - bw, r.y + pad, selo, largura, 1.0f);
-    } else {
-      float bw = badge_largura_estilo(selo, estilo);
-      if (bw <= largura)
-        badge_desenhar(r.x + r.w - pad - bw, r.y + pad, selo, estilo, 1.0f);
-    }
+    float in = 16.0f * esc, max = r.w - in * 2;
+    float bw = badge_cw_largura(selo, max);
+    badge_cw_desenhar(r.x + r.w - in - bw, r.y + in, selo, estilo, max, 1.0f);
   }
 
   // O selo do IMDb, no CANTO INFERIOR DIREITO (issue #87): o card ja tinha a
