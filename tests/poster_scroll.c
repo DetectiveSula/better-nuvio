@@ -23,7 +23,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include "../src/perfiltv.h"
-static long vistoSemArte, vistoEsqueleto;
+static long vistoSemArte, vistoEsqueleto, semTex, semTexSemCopia;
 static PtvPlataforma testPlatform = PTV_TPK;
 #define ptv_plataforma() testPlatform
 #define rede_baixar_bin redeTeste
@@ -241,6 +241,9 @@ static void desenhar(int fase, double t) {
       }
       // A seen poster drawn as the loading card: no texture and no tiny copy.
       if (!tx && teveTex[r][c]) { vistoSemArte++; if (!tex_lembranca(u, NULL)) vistoEsqueleto++; }
+      /* Any visible card without its texture, seen this run or not: with
+       * PS_LEMBRA the second launch finds the copies kept by the first. */
+      if (!tx) { semTex++; if (!tex_lembranca(u, NULL)) semTexSemCopia++; }
     }
   }
   tex_pedido_fora(0);
@@ -316,6 +319,8 @@ int main(int argc, char **argv) {
   fseek(f, 0, SEEK_END); njpg = ftell(f); fseek(f, 0, SEEK_SET);
   jpg = malloc((size_t)njpg); fread(jpg, 1, (size_t)njpg, f); fclose(f);
   if (!getenv("PS_WARM")) { char cmd[700]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); system(cmd); }
+  /* The tiny copies kept between launches live next to the cache folder. */
+  if (!getenv("PS_LEMBRA_MANTER")) { char arq[700]; snprintf(arq, sizeof arq, "%s/../lembrancas.bin", dir); remove(arq); }
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER)) return 2;
   SDL_Window *w = SDL_CreateWindow("ps", 0, 0, 32, 32, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
   SDL_GLContext gl = SDL_GL_CreateContext(w);
@@ -404,6 +409,8 @@ int main(int argc, char **argv) {
     }
     printf("[ps] seen posters visible without texture: frames=%ld, of them as the loading card=%ld\n",
            vistoSemArte, vistoEsqueleto);
+    printf("[ps] any card visible without texture: frames=%ld, of them as the loading card=%ld\n",
+           semTex, semTexSemCopia);
     printf("[ps] reloads (had texture, later visible without)=%d wait p50=%.0f ms p90=%.0f ms\n",
            lost, pct(esperaRecarga, nRecarga, .5), pct(esperaRecarga, nRecarga, .9));
     printf("[ps] downloads=%d distinct=%d re-downloads=%d decodes=%d disk-direct=%d evictions=%ld hot-evictions=%ld uploads=%d cancelled-fetches=%d\n",
@@ -423,5 +430,7 @@ int main(int argc, char **argv) {
     printf("[ps] end: textures=%d pending=%d bytes=%.1f MB (budget %.0f MB) poster texture %dx%d\n",
            it, pe, by / 1048576.0, orcamento / 1048576.0, w, h); }
   tex_cache_esperar_gravacoes();
+  /* PS_LEMBRA: shut down as the app does, which writes lembrancas.bin. */
+  if (getenv("PS_LEMBRA")) tex_encerrar();
   return 0;
 }
