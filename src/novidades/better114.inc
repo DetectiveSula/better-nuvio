@@ -1,7 +1,7 @@
 // Nuvio+ 1.0.14 (29 Nov 2026): Watch Together with the family, seasonal home
 // row, autoplay that finds sources on every profile; reminders in More options,
 // thumbnail scrubbing (.tpk, Android), Continue Watching badges like regular
-// Nuvio, sharper trailers, no grey posters on Samsung. Compact card (no previews).
+// Nuvio, a simpler TV player row, sharper trailers, no grey posters on Samsung. Compact card (no previews).
 // Settings › About › What's new reopens it.
 static const NovItem ITENS_B114[] = {
   { .grupo = "Destaques", .icone = "aj_users", .nome = "Assistir juntos",
@@ -19,6 +19,8 @@ static const NovItem ITENS_B114[] = {
     .frase = "Lembrar-me e Remover lembrete agora ficam em Mais opções no título, e os botões mantêm a mesma forma.", .linhas = 4 },
   { .icone = "aj_tag", .nome = "Selos de Continuar assistindo",
     .frase = "Os selos dos cartões em Continuar assistindo agora seguem o Nuvio original, em negrito, com Novo episódio em azul e Nova temporada em laranja.", .linhas = 5 },
+  { .icone = "aj_tv-minimal-play", .nome = "Controles do player mais simples",
+    .frase = "No player da TV, os botões agora ficam embaixo da barra, como no Nuvio original, e os extras foram para Mais opções.", .linhas = 5 },
   { .grupo = "Correções", .icone = "aj_list-video", .nome = "Reprodução automática",
     .frase = "Nos outros perfis, a reprodução automática não diz mais que não há fontes quando elas existem.", .linhas = 4 },
   { .icone = "aj_film", .nome = "Trailers da Apple TV+",
