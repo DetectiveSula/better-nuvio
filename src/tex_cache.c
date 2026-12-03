@@ -5172,6 +5172,11 @@ GLuint tex_obter_logo_larg_qualquer(const char *caminho, float largLayout) {
   return t;
 }
 
+GLuint tex_obter_card(const char *caminho, float largLayout) {
+  GLuint t = tex_obter_larg(caminho, largLayout);
+  return t ? t : tex_lembranca(caminho, NULL);
+}
+
 GLuint tex_obter_passageira(const char *caminho, float largLayout) {
   int cap = largLayout <= 1.0f ? NV_TEX_LARG_MAX : capDeLargura(largLayout);
   return tex_obter_limite(caminho, cap, 0, 1);
@@ -5340,6 +5345,7 @@ float tex_aspecto(const char *caminho) {
   if (i >= 0 && itens[i].tex && itens[i].h > 0)
     a = (float)itens[i].w / (float)itens[i].h;
   SDL_UnlockMutex(mtx);
+  if (a <= 0.0f) (void)tex_lembranca(caminho, &a);
   return a;
 }
 
@@ -5482,8 +5488,9 @@ static int envioFalhou(int alvo, GLuint t, SDL_Surface *sup) {
 // over it. ~7 MB of GPU for 768 posters, outside the texture budget on purpose:
 // eviction must never take these. Draw thread only (tex_bombear and the draw
 // both run on it), so no lock.
-#define NV_LEMBRA_N    768
+#define NV_LEMBRA_N    1024
 #define NV_LEMBRA_LADO 48
+#define NV_LEMBRA_LARGA 80
 typedef struct { unsigned long long h; GLuint tex; float aspecto; Uint32 uso; } Lembranca;
 static Lembranca lembrancas[NV_LEMBRA_N];
 static Uint32 lembraRelogio;
@@ -5493,7 +5500,8 @@ static unsigned long long lembraHash(const char *s) {
   return h ? h : 1;
 }
 static void lembrancaGuardar(const char *caminho, const SDL_Surface *sup) {
-  unsigned char px[NV_LEMBRA_LADO * NV_LEMBRA_LADO * 4];
+  // Wide art (Continue Watching, Family, opening cards) keeps more columns.
+  unsigned char px[NV_LEMBRA_LARGA * NV_LEMBRA_LARGA * 4];
   int alvo = -1, velho = 0, tw, th;
   if (!caminho || !*caminho || !sup || !sup->pixels || !sup->format ||
       sup->format->BytesPerPixel != 4 || sup->w < 2 || sup->h < 2) return;
@@ -5504,7 +5512,7 @@ static void lembrancaGuardar(const char *caminho, const SDL_Surface *sup) {
   }
   if (alvo < 0) alvo = velho;
   float asp = (float)sup->w / (float)sup->h;
-  if (asp >= 1.0f) { tw = NV_LEMBRA_LADO; th = (int)(NV_LEMBRA_LADO / asp + 0.5f); }
+  if (asp >= 1.0f) { tw = NV_LEMBRA_LARGA; th = (int)(NV_LEMBRA_LARGA / asp + 0.5f); }
   else { th = NV_LEMBRA_LADO; tw = (int)(NV_LEMBRA_LADO * asp + 0.5f); }
   if (tw < 2) tw = 2;
   if (th < 2) th = 2;
@@ -5668,7 +5676,9 @@ static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
 #endif
   // The item's full URL (uploadPath is cut at 512): the draw looks it up by it.
   static char lemCaminho[NV_TEX_URL_MAX];
-  int ehCard = itens[alvo].card;
+  // Every picture but logos and pass-through frames: wide and big cards ask
+  // for more than NV_TEX_MIP_LARG on a 4K TV, and they need a copy too.
+  int ehCard = !logoPedido && !itens[alvo].logo && !itens[alvo].passageiro;
   if (ehCard) snprintf(lemCaminho, sizeof lemCaminho, "%s", itens[alvo].caminho);
   bytesUsados += bytesTextura(&itens[alvo]);
   podar();

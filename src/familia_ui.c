@@ -57,7 +57,7 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
     TxtLinha nome = txt_linha_corta(TXT_CAPTION2, c.nome, 245, 246, 248, 255, fmaxf(1, largura - statusW - 12 * esc - d - chipPad * 3));
     GfxRect chip = { r.x + pad, r.y + pad, d + chipPad * 3 + nome.w, d + chipPad * 2 };
     GfxRect disco = { chip.x + chipPad, chip.y + chipPad, d, d };
-    GLuint foto = c.avatar[0] ? tex_obter_larg(c.avatar, d * 2) : 0;
+    GLuint foto = c.avatar[0] ? tex_obter_card(c.avatar, d * 2) : 0;
     float cr, cg, cb;
     badge_fundo_info(chip, 1.0f);
     corDoPerfil(c.cor, &cr, &cg, &cb);

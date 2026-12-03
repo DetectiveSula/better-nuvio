@@ -221,7 +221,11 @@ static void desenhar(int fase, double t) {
                  !(r == foco && c == 0);
       tex_pedido_fora(fora ? 2 : 0);
       char u[160]; url(u, r, c);
-      GLuint tx = tex_obter_larg(u, CARD_W);
+      /* PS_CARD_W: ask at a wider width, as Continue Watching, Family and
+       * the big cards do on a 4K TV (past NV_TEX_MIP_LARG). */
+      static float pedeW = -1.0f;
+      if (pedeW < 0.0f) pedeW = getenv("PS_CARD_W") ? (float)atof(getenv("PS_CARD_W")) : CARD_W;
+      GLuint tx = tex_obter_larg(u, pedeW);
       if (fora || !naTela) continue;
       fases[fase].visiveis++;
       if (tx) fases[fase].comTex++;

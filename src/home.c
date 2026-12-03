@@ -5979,6 +5979,10 @@ static void desenhaAtalhos(int r, float y) {
     // resposta muda de cartaz para cartaz dentro do mesmo laco.
     int gifDesenhando = 0;
     GLuint tex = arte && arte[0] ? tex_obter_larg(arte, w) : 0;
+    // A COVER SEEN BEFORE NEVER SHOWS THE LOADING CARD: its tiny copy
+    // (tex_lembranca) stands in while the full one reloads.
+    float lemAsp = 0.0f;
+    if (!tex && arte && arte[0]) tex = tex_lembranca(arte, &lemAsp);
     // GIF DA CONTA, quando nao ha sequencia de JPEG (#29).
     //
     // O importador converte `focusGifUrl` em 001.jpg…090.jpg com ffmpeg, e o
@@ -6101,7 +6105,7 @@ static void desenhaAtalhos(int r, float y) {
       continue;
     }
     if (tex) {
-      gfx_tex_aspect_atual = gifDesenhando ? 0.0f : tex_aspecto(arte);
+      gfx_tex_aspect_atual = gifDesenhando ? 0.0f : lemAsp > 0.0f ? lemAsp : tex_aspecto(arte);
       // PASSA O FOCO, como a fileira de cartazes faz. Antes ia 0 fixo: o card
       // de COLECAO era o unico formato que nao clareava, nao ganhava o
       // especular e nao respondia ao foco de jeito nenhum — a queixa do dono
@@ -7017,7 +7021,7 @@ static void desenhaPilha(const Fileira *f, int coluna, int stackN, float px, flo
     const CatItem *it=cat_item_exato(fileiraItemIndice(f, coluna + k));if(!it)continue;
     GfxRect pr={px+(20+k*78)*s,py+18*s,178*s,h-72*s};
     const char *pa=arte_por_formato(it,0);
-    GLuint tx=pa?tex_obter_larg(pa,178*s):0;
+    GLuint tx=pa?tex_obter_card(pa,178*s):0;
     if(tx){gfx_tex_aspect_atual=tex_aspecto(pa);gfx_card_para((f->tipo==FILEIRA_CONTINUE||f->tipo==FILEIRA_RETORNO)?NV_CARD_CONTINUE:NV_CARD_POSTERS, pr,tx,GFX_CARD,0,0,0,.055f,1,1,1,1);gfx_tex_aspect_atual=0;}
     else desenhaArteAusente(pr,.055f,it,1);
   }
@@ -7457,8 +7461,15 @@ static void desenhaRedonda(const CatItem *ci, GLuint t, const char *caminho,
     gfx_rect(disco, 0, GFX_DISCO, 0, 0, 0, 0, ar, ag, ab, f);
   gfx_rect(miolo, 0, GFX_DISCO, 0, 0, 0, 0, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
            NV_COR_ESQUELETO_B, 1);
+  float asp = caminho ? tex_aspecto(caminho) : 0.0f;
+  // Seen before: the tiny copy instead of the empty disc (tex_lembranca).
+  if (caminho && (!t || asp <= 0.0f)) {
+    float lemAsp = 0.0f; GLuint lem = tex_lembranca(caminho, &lemAsp);
+    if (!t) t = lem;
+    if (lem && asp <= 0.0f) asp = lemAsp;
+  }
   if (t) {
-    gfx_tex_aspect_atual = caminho ? tex_aspecto(caminho) : 0.0f;
+    gfx_tex_aspect_atual = asp;
     // Collection covers stay centered; catalog portraits keep their face crop.
     gfx_rect(miolo, t, GFX_AVATAR, 0, 0.0f, ci ? 0.10f : 0.0f, 0, 1, 1, 1, 1);
     gfx_tex_aspect_atual = 0.0f;
@@ -7597,7 +7608,7 @@ static void desenhaDividido(int r, float cardY) {
   const CatItem *ci = cat_item_exato(idx);
   const char *caminho = arte_por_identidade(idx, 1);
   const int em = foco.fileira == r && !focoHero;
-  GLuint t = caminho && !em ? tex_obter_larg(caminho, p.w) : 0;
+  GLuint t = caminho && !em ? tex_obter_card(caminho, p.w) : 0;
   float x = p.x, y = p.y + p.h + 18.0f;
   for (d = -1; d <= 1 && !em; d += 2) {
     int c = colunaDaFileira(r) + d;
@@ -8549,7 +8560,7 @@ static void home_desenhar_(Uint32 agora) {
             const float arteW=134.0f;
             const float arteX=px+w-24.0f-arteW;
             const char *thumbPath=arte_por_formato(cItem,0);
-            if(thumbPath){GLuint thumb=tex_obter_larg(thumbPath,arteW);
+            if(thumbPath){GLuint thumb=tex_obter_card(thumbPath,arteW);
               if(thumb){GfxRect tr={arteX,conteudoTopo,arteW,conteudoBase-conteudoTopo};
                 gfx_tex_aspect_atual=tex_aspecto(thumbPath);
                 gfx_rect(tr,thumb,GFX_CARD,0,0,0,.055f,0,0,0,1);gfx_tex_aspect_atual=0;
@@ -8560,7 +8571,7 @@ static void home_desenhar_(Uint32 agora) {
             // em vez de avatar solto no topo e thumbnail separado embaixo.
             float d=120.0f, ax=px+24.0f, ay=py+(h-d)*.5f;
             GfxRect avatar={ax,ay,d,d};
-            GLuint foto=cItem->socialAvatar[0]?tex_obter_larg(cItem->socialAvatar,220):0;
+            GLuint foto=cItem->socialAvatar[0]?tex_obter_card(cItem->socialAvatar,220):0;
             // O foco e um disco atras da imagem, nunca um stroke por cima.
             // Assim as duas circunferencias compartilham o mesmo centro e o
             // aro permanece uniforme inclusive no limite superior da fileira.
@@ -8610,7 +8621,7 @@ static void home_desenhar_(Uint32 agora) {
             const char *larga = arte_por_identidade(idxCat, 1);
             snprintf(expLargaUrl, sizeof expLargaUrl, "%s", larga ? larga : "");
             if (expLargaUrl[0] && (abre > 0.0f || agora - expDesde >= NV_EXP_AQUECE_MS))
-              tLargaExp = tex_obter_larg(expLargaUrl, wFimExp);
+              tLargaExp = tex_obter_card(expLargaUrl, wFimExp);
           }
           caminho = arte_por_identidade(idxCat,
                                         (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO) ? 3
@@ -8620,7 +8631,7 @@ static void home_desenhar_(Uint32 agora) {
             // at the growing `w` re-decoded it). Whichever art is ready is
             // drawn: the wide one past halfway, else the poster, and the other
             // one rather than a grey card.
-            tPosterExp = caminho ? tex_obter_larg(caminho, lw * esc) : 0;
+            tPosterExp = caminho ? tex_obter_card(caminho, lw * esc) : 0;
             if (tLargaExp && (abre > 0.5f || !tPosterExp)) caminho = expLargaUrl;
             expArteFileira = r; expArteColuna = c;
             expArtePronta = (tLargaExp || !expLargaUrl[0] || tex_falhou(expLargaUrl)) ? 2
