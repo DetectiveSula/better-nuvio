@@ -13,6 +13,7 @@
 #include "sinopse.h"
 #include "tex_cache.h"
 #include "catalogo.h"
+#include "logotitulo.h"
 #include "agenda.h"
 #include "ajustes.h"
 #include "idioma.h"
@@ -57,6 +58,9 @@ static float itemT;                // segundos dentro do item atual
 static float esperaT;              // preto esperando a arte seguinte
 static int   atual = -1;           // indice de catalogo na tela (ou -1)
 static GLuint texArte, texLogo, texProx;
+// The logo the Home hero would show (hand pick, addon logo, else TMDB's): the
+// catalog's own `logo` is empty or dead for many titles, which fell back to text.
+static char logoUrl[512];
 static int   pedidoAbrir = -1;
 static char  proxLinha[256];       // "Proxima estreia" do relogio, montada ao entrar
 
@@ -164,7 +168,9 @@ void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte)
   if (atual < 0) { atual = itemDaFila(filaPos); itemT = 0.0f; }
   c = atual >= 0 ? cat_item(atual) : NULL;
   texArte = c ? tex_obter_larg(c->backdrop, DESC_ARTE_LARG) : 0;
-  texLogo = c && c->logo[0] ? tex_obter_logo_larg(c->logo, DESC_LOGO_W) : 0;
+  { const char *u = c ? logotitulo_url(c, DESC_LOGO_W) : NULL;
+    snprintf(logoUrl, sizeof logoUrl, "%s", u ? u : ""); }
+  texLogo = logoUrl[0] ? tex_obter_logo_larg(logoUrl, DESC_LOGO_W) : 0;
   // O relogio do item so anda com a arte na tela: sem isto o fade de entrada
   // gastaria o tempo baixando.
   if (texArte || !c) itemT += dt;
@@ -172,7 +178,10 @@ void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte)
   { int prox = itemDaFila(filaPos + 1);
     const CatItem *p = prox >= 0 ? cat_item(prox) : NULL;
     texProx = p && itemT > DESC_ITEM_S * 0.5f ? tex_obter_larg(p->backdrop, DESC_ARTE_LARG) : 0;
-    if (p && p->logo[0] && itemT > DESC_ITEM_S * 0.5f) (void)tex_obter_logo_larg(p->logo, DESC_LOGO_W);
+    if (p && itemT > DESC_ITEM_S * 0.5f) {
+      const char *u = logotitulo_url(p, DESC_LOGO_W);
+      if (u) (void)tex_obter_logo_larg(u, DESC_LOGO_W);
+    }
     if (itemT >= DESC_ITEM_S) {
       // No preto ate a arte seguinte chegar; sem ela em DESC_ESPERA_S, pula.
       esperaT += dt;
@@ -359,12 +368,12 @@ static void desenharVitrine(unsigned agora, float a) {
     txt_desenhar_alpha(lMeta, DESC_X, y + (1.0f - k[2]) * 12.0f, k[2]);
     y -= 26.0f;
     if (texLogo) {
-      float ap = tex_aspecto(c->logo), w, h;
+      float ap = tex_aspecto(logoUrl), w, h;
       if (ap <= 0.0f) ap = 4.0f;
       h = DESC_LOGO_H; w = h * ap;
       if (w > DESC_LOGO_W) { w = DESC_LOGO_W; h = w / ap; }
       y -= h;
-      { GfxModo m = tex_marca_escura(c->logo) ? GFX_MARCA : GFX_TEXTO;
+      { GfxModo m = tex_marca_escura(logoUrl) ? GFX_MARCA : GFX_TEXTO;
         gfx_rect((GfxRect){ DESC_X, y + (1.0f - k[1]) * 14.0f, w, h }, texLogo, m,
                  0, 0, 0, 0.0f, 1, 1, 1, k[1]); }
     } else {
