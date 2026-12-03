@@ -310,6 +310,8 @@ static int uplNiveis;
 // Libera a superficie de um item com os niveis da piramide da CPU (abaixo).
 static void liberarSup(SDL_Surface *s);
 static void lembrancasLiberar(void);
+static void lembrancasIniciar(void);
+static void lembrancasQuadro(void);
 // Bytes baixados que ainda nao foram consumidos pelo decode (LG e Tizen).
 static void soltarBruto(Item *it) {
   free(it->bruto); it->bruto = NULL; it->nBruto = 0; it->urlCache[0] = 0;
@@ -830,6 +832,7 @@ void tex_novo_quadro(void) {
   tex_n_busca = 0;
   tex_ms_busca = 0.0;
   (void)texFreqMs;
+  lembrancasQuadro();
   if (!mtx) return;
   (SDL_LockMutex(mtx));
   quadroAtual++;
@@ -1842,6 +1845,7 @@ void tex_cache_dir(const char *dir) {
   if (!dir || !*dir) return;
   snprintf(dirCache, sizeof dirCache, "%s", dir);
   mkdir(dirCache, 0777);
+  lembrancasIniciar();
 #ifndef __EMSCRIPTEN__
   cachearte_nativo_configurar_diretorio(dirCache);
 #endif
@@ -5491,26 +5495,173 @@ static int envioFalhou(int alvo, GLuint t, SDL_Surface *sup) {
 #define NV_LEMBRA_N    1024
 #define NV_LEMBRA_LADO 48
 #define NV_LEMBRA_LARGA 80
-typedef struct { unsigned long long h; GLuint tex; float aspecto; Uint32 uso; } Lembranca;
+// KEPT BETWEEN LAUNCHES (owner, 3 Dec 2026): the pixels stay in RAM as RGB
+// (~5-11 KB each, ~7 MB for the full table) and go to lembrancas.bin in the
+// app's data folder (next to the image cache), so a card seen in an earlier session shows its copy on the
+// first frame too. The file is read on a thread at start and adopted by the
+// draw thread; it is written on a thread at most once a minute when something
+// changed, and at exit. GL textures are made lazily, on the first draw.
+#define NV_LEMBRA_ARQ "lembrancas.bin"
+#define NV_LEMBRA_MAGICA "NVLEMB01"
+#define NV_LEMBRA_GRAVA_MS 60000u
+typedef struct {
+  unsigned long long h; GLuint tex; float aspecto; Uint32 uso;
+  unsigned short w, h2; unsigned char *px;   // RGB, w*h2*3
+} Lembranca;
 static Lembranca lembrancas[NV_LEMBRA_N];
 static Uint32 lembraRelogio;
+// Held by the draw thread while it changes an entry's pixels, and by the
+// writer while it copies one entry out.
+static SDL_mutex *lembraMtx;
+static int lembraSujas;            // changes since the last write (draw thread)
+static Uint32 lembraGravouEm;
+static SDL_atomic_t lembraGravando; // a writer thread is running
+static SDL_Thread *lembraGravador;
+// What the start-up reader found, handed over once (lembraLidaPronta = 1).
+static Lembranca *lembraLida; static int lembraLidaN;
+static SDL_atomic_t lembraLidaPronta;
+static SDL_Thread *lembraLeitor;
 static unsigned long long lembraHash(const char *s) {
   unsigned long long h = 1469598103934665603ULL;
   for (; *s; s++) { h ^= (unsigned char)*s; h *= 1099511628211ULL; }
   return h ? h : 1;
 }
+static void lembraArquivo(char *dst, size_t n) {
+  // Next to the image cache folder, not inside it: the cache's LRU prune
+  // sweeps that folder. dirCache is <data>/cache (Android: <cache>/images).
+  const char *barra = strrchr(dirCache, '/');
+  if (dirCache[0] && barra && barra > dirCache)
+    snprintf(dst, n, "%.*s/%s", (int)(barra - dirCache), dirCache, NV_LEMBRA_ARQ);
+  else dst[0] = 0;
+}
+static int lembraSlot(unsigned long long h) {
+  int velho = 0;
+  for (int i = 0; i < NV_LEMBRA_N; i++) {
+    if (lembrancas[i].h == h) return i;
+    if (lembrancas[i].uso < lembrancas[velho].uso) velho = i;
+  }
+  return velho;
+}
+// Draw thread: take what the start-up reader found, without overwriting a
+// copy made in this session.
+static void lembraAdotar(void) {
+  if (!lembraLeitor || !SDL_AtomicGet(&lembraLidaPronta)) return;
+  SDL_WaitThread(lembraLeitor, NULL); lembraLeitor = NULL;
+  if (lembraMtx) SDL_LockMutex(lembraMtx);
+  for (int k = 0; k < lembraLidaN; k++) {
+    Lembranca *e = &lembraLida[k];
+    int livre = -1, existe = 0;
+    for (int i = 0; i < NV_LEMBRA_N; i++) {
+      if (lembrancas[i].h == e->h) { existe = 1; break; }
+      if (livre < 0 && !lembrancas[i].h) livre = i;
+    }
+    if (existe || livre < 0) { free(e->px); continue; }
+    lembrancas[livre] = *e;
+    lembrancas[livre].tex = 0;
+    if (e->uso > lembraRelogio) lembraRelogio = e->uso;
+  }
+  if (lembraMtx) SDL_UnlockMutex(lembraMtx);
+  free(lembraLida); lembraLida = NULL; lembraLidaN = 0;
+}
+static int lembraLer(void *u) {
+  char arq[600]; FILE *f; char mag[8]; unsigned n = 0;
+  (void)u;
+  lembraArquivo(arq, sizeof arq);
+  if (arq[0] && (f = fopen(arq, "rb"))) {
+    if (fread(mag, 1, 8, f) == 8 && !memcmp(mag, NV_LEMBRA_MAGICA, 8) &&
+        fread(&n, 4, 1, f) == 1 && n <= NV_LEMBRA_N &&
+        (lembraLida = calloc(n ? n : 1, sizeof *lembraLida))) {
+      for (unsigned k = 0; k < n; k++) {
+        Lembranca e; memset(&e, 0, sizeof e);
+        if (fread(&e.h, 8, 1, f) != 1 || fread(&e.aspecto, 4, 1, f) != 1 ||
+            fread(&e.uso, 4, 1, f) != 1 || fread(&e.w, 2, 1, f) != 1 ||
+            fread(&e.h2, 2, 1, f) != 1) break;
+        if (e.w < 2 || e.h2 < 2 || e.w > NV_LEMBRA_LARGA || e.h2 > NV_LEMBRA_LARGA ||
+            !(e.aspecto > 0.0f) || !e.h) break;
+        size_t b = (size_t)e.w * e.h2 * 3;
+        if (!(e.px = malloc(b))) break;
+        if (fread(e.px, 1, b, f) != b) { free(e.px); break; }
+        lembraLida[lembraLidaN++] = e;
+      }
+    }
+    fclose(f);
+  }
+  SDL_AtomicSet(&lembraLidaPronta, 1);
+  return 0;
+}
+static int lembraGravar(void *u) {
+  char arq[600], tmp[620]; FILE *f; unsigned n = 0;
+  static unsigned char px[NV_LEMBRA_LARGA * NV_LEMBRA_LARGA * 3];
+  (void)u;
+  lembraArquivo(arq, sizeof arq);
+  snprintf(tmp, sizeof tmp, "%s.tmp", arq);
+  if (arq[0] && (f = fopen(tmp, "wb"))) {
+    int ok = fwrite(NV_LEMBRA_MAGICA, 1, 8, f) == 8 && fwrite(&n, 4, 1, f) == 1;
+    for (int i = 0; ok && i < NV_LEMBRA_N; i++) {
+      Lembranca e;
+      SDL_LockMutex(lembraMtx);
+      e = lembrancas[i];
+      size_t b = e.px ? (size_t)e.w * e.h2 * 3 : 0;
+      if (b) memcpy(px, e.px, b);
+      SDL_UnlockMutex(lembraMtx);
+      if (!b || !e.h) continue;
+      ok = fwrite(&e.h, 8, 1, f) == 1 && fwrite(&e.aspecto, 4, 1, f) == 1 &&
+           fwrite(&e.uso, 4, 1, f) == 1 && fwrite(&e.w, 2, 1, f) == 1 &&
+           fwrite(&e.h2, 2, 1, f) == 1 && fwrite(px, 1, b, f) == b;
+      n++;
+    }
+    if (ok && fseek(f, 8, SEEK_SET) == 0) ok = fwrite(&n, 4, 1, f) == 1;
+    if (fclose(f) != 0) ok = 0;
+    if (ok) rename(tmp, arq); else remove(tmp);
+  }
+  SDL_AtomicSet(&lembraGravando, 0);
+  return 0;
+}
+static void lembraEsperarGravador(void) {
+  if (lembraGravador) { SDL_WaitThread(lembraGravador, NULL); lembraGravador = NULL; }
+}
+// Draw thread, once a frame: adopt the file, and write it when due.
+static void lembrancasQuadro(void) {
+  lembraAdotar();
+  if (!lembraSujas || !lembraMtx || SDL_AtomicGet(&lembraGravando) || lembraLeitor) return;
+  Uint32 agora = SDL_GetTicks();
+  if (lembraGravouEm && agora - lembraGravouEm < NV_LEMBRA_GRAVA_MS) return;
+  lembraEsperarGravador();
+  lembraSujas = 0; lembraGravouEm = agora ? agora : 1;
+  SDL_AtomicSet(&lembraGravando, 1);
+  if (!(lembraGravador = SDL_CreateThread(lembraGravar, "nv-lembra", NULL)))
+    SDL_AtomicSet(&lembraGravando, 0);
+}
+// Start-up: read the file on a thread (tex_cache_dir, once the folder is known).
+static void lembrancasIniciar(void) {
+#ifndef __EMSCRIPTEN__
+  if (!lembraMtx) lembraMtx = SDL_CreateMutex();
+  if (lembraLeitor || lembraLidaN || !dirCache[0]) return;
+  SDL_AtomicSet(&lembraLidaPronta, 0);
+  lembraLeitor = SDL_CreateThread(lembraLer, "nv-lembra-ler", NULL);
+#endif
+}
+static void lembraSubir(Lembranca *e) {
+  if (!e->tex) glGenTextures(1, &e->tex);
+  if (!e->tex) return;
+  glBindTexture(GL_TEXTURE_2D, e->tex);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, e->w, e->h2, 0, GL_RGB, GL_UNSIGNED_BYTE, e->px);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  gfx_tex_esquecer(0);
+}
 static void lembrancaGuardar(const char *caminho, const SDL_Surface *sup) {
   // Wide art (Continue Watching, Family, opening cards) keeps more columns.
-  unsigned char px[NV_LEMBRA_LARGA * NV_LEMBRA_LARGA * 4];
-  int alvo = -1, velho = 0, tw, th;
+  unsigned char px[NV_LEMBRA_LARGA * NV_LEMBRA_LARGA * 3];
+  int alvo, tw, th;
   if (!caminho || !*caminho || !sup || !sup->pixels || !sup->format ||
       sup->format->BytesPerPixel != 4 || sup->w < 2 || sup->h < 2) return;
   unsigned long long h = lembraHash(caminho);
-  for (int i = 0; i < NV_LEMBRA_N; i++) {
-    if (lembrancas[i].h == h) { alvo = i; break; }
-    if (lembrancas[i].uso < lembrancas[velho].uso) velho = i;
-  }
-  if (alvo < 0) alvo = velho;
+  alvo = lembraSlot(h);
   float asp = (float)sup->w / (float)sup->h;
   if (asp >= 1.0f) { tw = NV_LEMBRA_LARGA; th = (int)(NV_LEMBRA_LARGA / asp + 0.5f); }
   else { th = NV_LEMBRA_LADO; tw = (int)(NV_LEMBRA_LADO * asp + 0.5f); }
@@ -5525,37 +5676,46 @@ static void lembrancaGuardar(const char *caminho, const SDL_Surface *sup) {
       int x0 = tx * sup->w / tw, x1 = (tx + 1) * sup->w / tw;
       if (x1 <= x0) x1 = x0 + 1;
       int sx = (x1 - x0) / 4 > 1 ? (x1 - x0) / 4 : 1;
-      unsigned soma[4] = {0, 0, 0, 0}, n = 0;
+      unsigned soma[3] = {0, 0, 0}, n = 0;
       for (int y = y0; y < y1; y += sy) {
         const unsigned char *linha = (const unsigned char *)sup->pixels + (size_t)y * (size_t)sup->pitch;
         for (int x = x0; x < x1; x += sx) {
           const unsigned char *p = linha + (size_t)x * 4;
-          soma[0] += p[0]; soma[1] += p[1]; soma[2] += p[2]; soma[3] += p[3]; n++;
+          soma[0] += p[0]; soma[1] += p[1]; soma[2] += p[2]; n++;
         }
       }
-      unsigned char *d = px + ((size_t)ty * (size_t)tw + (size_t)tx) * 4;
-      for (int c = 0; c < 4; c++) d[c] = (unsigned char)(soma[c] / n);
+      unsigned char *d = px + ((size_t)ty * (size_t)tw + (size_t)tx) * 3;
+      for (int c = 0; c < 3; c++) d[c] = (unsigned char)(soma[c] / n);
     }
   }
-  if (!lembrancas[alvo].tex) glGenTextures(1, &lembrancas[alvo].tex);
-  if (!lembrancas[alvo].tex) return;
-  glBindTexture(GL_TEXTURE_2D, lembrancas[alvo].tex);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0);
-  lembrancas[alvo].h = h;
-  lembrancas[alvo].aspecto = asp;
-  lembrancas[alvo].uso = ++lembraRelogio;
+  size_t b = (size_t)tw * th * 3;
+  Lembranca *e = &lembrancas[alvo];
+  if (lembraMtx) SDL_LockMutex(lembraMtx);
+  unsigned char *novo = (e->px && (size_t)e->w * e->h2 * 3 >= b) ? e->px : realloc(e->px, b);
+  if (novo) {
+    memcpy(novo, px, b);
+    e->px = novo; e->w = (unsigned short)tw; e->h2 = (unsigned short)th;
+    e->h = h; e->aspecto = asp; e->uso = ++lembraRelogio;
+  }
+  if (lembraMtx) SDL_UnlockMutex(lembraMtx);
+  if (!novo) return;
+  lembraSubir(e);
+  lembraSujas++;
 }
 GLuint tex_lembranca(const char *caminho, float *aspecto) {
+  static unsigned long subidasQuadro, quadroSubidas;
   if (!caminho || !*caminho) return 0;
   unsigned long long h = lembraHash(caminho);
   for (int i = 0; i < NV_LEMBRA_N; i++)
-    if (lembrancas[i].h == h && lembrancas[i].tex) {
+    if (lembrancas[i].h == h && (lembrancas[i].tex || lembrancas[i].px)) {
+      if (!lembrancas[i].tex) {
+        // From the file: up to 48 small uploads a frame, then the rest next frame.
+        if (quadroSubidas != quadroAtual) { quadroSubidas = quadroAtual; subidasQuadro = 0; }
+        if (subidasQuadro >= 48) return 0;
+        subidasQuadro++;
+        lembraSubir(&lembrancas[i]);
+        if (!lembrancas[i].tex) return 0;
+      }
       lembrancas[i].uso = ++lembraRelogio;
       if (aspecto) *aspecto = lembrancas[i].aspecto;
       return lembrancas[i].tex;
@@ -5563,10 +5723,18 @@ GLuint tex_lembranca(const char *caminho, float *aspecto) {
   return 0;
 }
 static void lembrancasLiberar(void) {
-  for (int i = 0; i < NV_LEMBRA_N; i++)
+  lembraEsperarGravador();
+  if (lembraLeitor) { while (!SDL_AtomicGet(&lembraLidaPronta)) SDL_Delay(2); lembraAdotar(); }
+  // At exit: write what changed since the last write.
+  if (lembraSujas && lembraMtx) { SDL_AtomicSet(&lembraGravando, 1); lembraGravar(NULL); }
+  for (int i = 0; i < NV_LEMBRA_N; i++) {
     if (lembrancas[i].tex) glDeleteTextures(1, &lembrancas[i].tex);
+    free(lembrancas[i].px);
+  }
+  for (int k = 0; k < lembraLidaN; k++) free(lembraLida[k].px);
+  free(lembraLida); lembraLida = NULL; lembraLidaN = 0;
   memset(lembrancas, 0, sizeof lembrancas);
-  lembraRelogio = 0;
+  lembraRelogio = 0; lembraSujas = 0; lembraGravouEm = 0;
 }
 
 static int publicarEnvio(int alvo, GLuint t, SDL_Surface *sup, Uint32 uploadEm,
