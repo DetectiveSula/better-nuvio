@@ -641,7 +641,12 @@ int contalib_sementes_de(const ContaVisto *v, int n, ContaSemente *saida, int ma
     snprintf(todas[nS].id, sizeof todas[nS].id, "%s", ep[a].id);
     todas[nS].temporada = ep[a].temporada;
     todas[nS].episodio = prox;
+    // THE SHOW'S LATEST WATCH, not the anchor's (owner, 3 Dec 2026): with
+    // "from the highest episode", rewatching S2E1 after S4E2 keeps S4E3 as
+    // next, but the card goes to the front of Continue Watching, as the
+    // last thing watched does in regular Nuvio.
     todas[nS].vistoMs = ep[a].vistoMs;
+    for (k = i; k < j; k++) if (ep[k].vistoMs > todas[nS].vistoMs) todas[nS].vistoMs = ep[k].vistoMs;
     nS++;
     i = j;
   }
