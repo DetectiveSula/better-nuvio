@@ -97,6 +97,8 @@ GLuint tex_obter_passageira(const char *caminho, float largLayout);
 // before, kept after its full texture is evicted; 0 if this URL never
 // published. `aspecto` gets the original width/height. Draw thread only.
 GLuint tex_lembranca(const char *caminho, float *aspecto);
+// tex_obter_larg, or the tiny copy of a picture seen before while it reloads.
+GLuint tex_obter_card(const char *caminho, float largLayout);
 
 // Caminho do ARQUIVO local de uma URL, ou NULL enquanto ele nao chegou. Um
 // caminho que ja e local volta como veio. Nunca bloqueia: quando o arquivo
