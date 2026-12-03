@@ -972,6 +972,9 @@ static void *fioMkv(void *arg) {
 
 // Codec de audio do MKV que a Samsung nao toca (DTS em todas as variantes,
 // TrueHD, MLP). Puro: o teste do Mac chama por video_tpk_codec_recusado.
+// The same source reopening (DTS converter reopen, reconnection with the
+// tracks still to come back): the thumbnail maker waits (miniatura.c).
+int video_tpk_reabrindo(void) { return cv.reabrindo || reconFaixasPend; }
 int video_tpk_codec_recusado(const char *codecId) {
   return codecId && (!strncmp(codecId, "A_DTS", 5) || !strncmp(codecId, "A_TRUEHD", 8) ||
                      !strncmp(codecId, "A_MLP", 5));

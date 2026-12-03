@@ -2,7 +2,7 @@
 export TMPDIR="${TMPDIR:-/tmp}"
 TMPDIR="${TMPDIR%/}"
 # Minimal static LGPL FFmpeg: DTS decode, stereo AAC and AC3 5.1 encode (no GPL/nonfree). No FFmpeg
-# network/TLS protocols or software video decoders enter the TV executable.
+# network/TLS protocols enter the TV executable. Software video decoders only on the .tpk (below).
 #
 # NUVIO_DTS_TARGET picks the build:
 #   webos (default) cross build with the LG SDK (tools/Dockerfile); output unchanged.
@@ -12,7 +12,12 @@ TMPDIR="${TMPDIR%/}"
 #                   converter needs: TrueHD/MLP
 #                   decoders, mpegts/matroska/mp4 muxers, mlp/ac3 parsers, truehd_core,
 #                   and the common stream audio decoders (AAC, AC3/E-AC3, Opus, FLAC,
-#                   MP3, Vorbis) for subtitle AutoSync "by audio" (src/audsync_tpk.c).
+#                   MP3, Vorbis) for subtitle AutoSync "by audio" (src/audsync_tpk.c); and for
+#                   the seek-bar thumbnails made on the TV (src/miniatura*.c): h264/hevc
+#                   decoders (keyframes only, decoded one at a time), the mjpeg encoder
+#                   (320x180 tiles) and the mpegts demuxer (.m2ts / .ts remuxes).
+#   NUVIO_DTS_MINIATURAS=1 adds those thumbnail components to any other target
+#                   (NUVIO_DTS_HOST=1 builds for tests/miniatura_motor.sh). webOS stays without.
 set -eu
 VERSION=7.1.5
 SHA256=de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f
@@ -20,8 +25,10 @@ PREFIX=${NUVIO_DTS_ROOT:-/opt/nuvio-dts}
 BUILD=${NUVIO_DTS_BUILD:-${TMPDIR:-/tmp}/nuvio-dts-build}
 TARGET=${NUVIO_DTS_TARGET:-webos}
 DECODERS=dca,dvdsub,pgssub,ass,ssa,subrip,movtext,webvtt
-MUXERS=
+MUXERS=${NUVIO_DTS_HOST_MUXERS:-}   # host fixture builds only (tests/miniatura_motor.sh remuxes to .mkv)
 PARSERS=dca,h264,hevc,aac
+ENCODERS=aac,ac3
+DEMUXERS=matroska,mov
 BSFS=h264_mp4toannexb,hevc_mp4toannexb,dca_core
 ZLIB=
 mkdir -p "$BUILD" "$PREFIX"
@@ -32,6 +39,7 @@ if [ "$TARGET" = tpk ]; then
   MUXERS=mpegts,matroska,mp4
   PARSERS=$PARSERS,mlp,ac3
   BSFS=$BSFS,truehd_core
+  NUVIO_DTS_MINIATURAS=1
   # zlib: Matroska tracks stored zlib-compressed (ContentCompression) and MP4
   # with a compressed header (cmov) arrive raw without it ("Unsupported encoding
   # type"). The .tpk already links the SDK's static libz.a (tools/tpk.sh, also
@@ -61,6 +69,11 @@ else
       --cross-prefix="${CC%-gcc}-" --cc="$CC" --sysroot="${NUVIO_SYSROOT:?SDK sysroot required}"
   fi
 fi
+if [ "${NUVIO_DTS_MINIATURAS:-0}" = 1 ]; then
+  DECODERS=$DECODERS,h264,hevc
+  ENCODERS=$ENCODERS,mjpeg
+  DEMUXERS=$DEMUXERS,mpegts
+fi
 # --enable-muxer must come AFTER --disable-everything and --enable-zlib after
 # --disable-autodetect (configure applies them in order). Unquoted on purpose:
 # both empty for webOS, so its configure line is unchanged.
@@ -69,8 +82,8 @@ fi
   --disable-programs --disable-doc --disable-debug --disable-network \
   --disable-avdevice --disable-avfilter --disable-swscale --disable-postproc \
   --enable-avcodec --enable-avformat --enable-avutil --enable-swresample \
-  --enable-decoder="$DECODERS" --enable-encoder=aac,ac3 \
-  --enable-demuxer=matroska,mov --enable-parser="$PARSERS" \
+  --enable-decoder="$DECODERS" --enable-encoder="$ENCODERS" \
+  --enable-demuxer="$DEMUXERS" --enable-parser="$PARSERS" \
   --enable-bsf="$BSFS" \
   --extra-cflags="${CFLAGS:--O2}"
 make -j"${NUVIO_DTS_JOBS:-2}"

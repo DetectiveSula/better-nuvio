@@ -110,7 +110,11 @@ static int uxLigarRequisitos(int op, int aplicar) {
   if (!aplicar || !res) return res;
   for (k = 0; k < n; k++)
     if (!definirValorDireto(ligar[k], 0)) {
+#ifdef NV_MINIATURAS
+      uxNotificar(
+#else
       uxNotificar(ligar[k] == AJ_SEEKR_LIGADO && !seekrChave[0] ? seekrPedirChave() :
+#endif
                   "Não foi possível salvar. O valor anterior foi mantido.");
       return 0;
     }

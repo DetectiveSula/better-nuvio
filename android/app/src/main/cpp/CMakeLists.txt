@@ -10,6 +10,7 @@ set(NUVIO_RAIZ "" CACHE PATH "raiz do repositorio")
 set(NUVIO_SDL_SRC "$ENV{HOME}/.cache/nuvio-android/src" CACHE PATH "fontes do SDL")
 set(NUVIO_ENV_CMAKE "" CACHE FILEPATH "chaves -D geradas por tools/android.sh (fora do git)")
 set(NUVIO_P2P_MOTOR "" CACHE PATH "motor P2P de tools/p2p-motor/build-android.sh (vazio = sem motor)")
+set(NUVIO_MINI_FFMPEG "" CACHE PATH "pasta <abi>/{include,lib} de tools/android/ffmpeg-miniaturas.sh (vazio = sem miniaturas feitas no aparelho)")
 set(NUVIO_RUST_MKVCORE "" CACHE PATH "pasta <abi>/libmkvcore.a de tools/rust-mkvcore.sh --android (vazio = nucleo C)")
 
 set(SDL_DIR   "${NUVIO_SDL_SRC}/SDL2-2.30.9")
@@ -167,6 +168,21 @@ target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_image SDL2_ttf webpdemux webp
 # sem atributo de pilha, o fio nasce com 8 MB como no glibc da LG/Tizen, e nao
 # com o ~1 MB do bionic. O nucleo tem vetores grandes na pilha dos fios.
 target_link_options(main PRIVATE "-Wl,--wrap=pthread_create" "-Wl,--wrap=fclose" "-Wl,--wrap=rename")
+
+# Seek-bar thumbnails made on the device (src/miniatura*.c, ported from Nuvio
+# Legacy 2.0.9): a small static FFmpeg per ABI, built by
+# tools/android/ffmpeg-miniaturas.sh. Without the folder the app builds as
+# before and the seek bar has no thumbnails. --exclude-libs keeps its symbols
+# private to libmain (Media3's FFmpeg audio decoder is a separate .so).
+set(MINI_FF "${NUVIO_MINI_FFMPEG}/${ANDROID_ABI}")
+if(NUVIO_MINI_FFMPEG AND NOT EXISTS "${MINI_FF}/lib/libavcodec.a")
+  message(WARNING "thumbnail FFmpeg missing in ${MINI_FF} (run tools/android/ffmpeg-miniaturas.sh): ${ANDROID_ABI} without seek thumbnails")
+elseif(NUVIO_MINI_FFMPEG)
+  target_compile_definitions(main PRIVATE NV_MINI_FFMPEG)
+  target_include_directories(main PRIVATE "${MINI_FF}/include")
+  target_link_libraries(main PRIVATE "${MINI_FF}/lib/libavformat.a" "${MINI_FF}/lib/libavcodec.a" "${MINI_FF}/lib/libavutil.a")
+  target_link_options(main PRIVATE "-Wl,--exclude-libs,libavformat.a:libavcodec.a:libavutil.a")
+endif()
 
 # Nucleo EBML/NAL do mkv.c em Rust (piloto, docs/plans/rust-mapa.md): so com a
 # pasta informada; vazio = o caminho C de sempre.
