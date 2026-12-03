@@ -66,6 +66,7 @@ GLuint tex_obter_larg_qualquer(const char *c, float l) {
 static int lookaheadAsks;
 int tex_lookahead_pedir(const char *c, float l) { (void)c; (void)l; lookaheadAsks++; return 1; }
 float tex_aspecto(const char *c) { (void)c; return 1.0f; }
+GLuint tex_lembranca(const char *c, float *a) { (void)c; (void)a; return 0; }
 // failedUrl: a URL the cache gave up on (psestilos_loop.c sets it); NULL = none failed.
 int tex_falhou(const char *c) { return failedUrl && c && !strcmp(c, failedUrl); }
 

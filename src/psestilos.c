@@ -157,6 +157,7 @@ static void parPedir(ParSet *s, float dt, int reduzida) {
   int i;
   for (i = 0; i < s->n; i++) {
     s->tex[i] = tex_obter_larg_qualquer(s->url[i], PAR_LARG_TEX);
+    if (!s->tex[i]) s->tex[i] = tex_lembranca(s->url[i], NULL);
     if (!s->visto[i]) { s->visto[i] = 1; if (s->tex[i]) s->fade[i] = 1.0f; }
     if (!s->tex[i]) s->fade[i] = 0.0f;
     else if (reduzida) s->fade[i] = 1.0f;

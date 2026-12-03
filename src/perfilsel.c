@@ -650,7 +650,7 @@ static void contAtualizar(void) {
   // com item mostra a capa (apagada), e o cartaz vem do mesmo tex_cache.
   for (i = 0; i < m && i < CONTA_PERFIL_MAX; i++)
     contCard[i].tex = contCard[i].tem && contCard[i].c.poster[0]
-      ? tex_obter_larg(contCard[i].c.poster, 108.0f) : 0;
+      ? tex_obter_card(contCard[i].c.poster, 108.0f) : 0;
 }
 
 // Altura do bloco, para o alvo de toque.
@@ -788,6 +788,8 @@ static void ambAtualizar(float dt, int reduzida) {
     const ContaPerfil *p = i < m ? perfis_item(i) : NULL;
     const char *u = p ? ambUrl(i) : NULL;
     ambFonte[i] = u ? tex_obter_larg_qualquer(u, PS_AMB_LARG) : 0;
+    // Tiny copy while the real one loads: the blur hides its size.
+    if (u && !ambFonte[i]) ambFonte[i] = tex_lembranca(u, NULL);
   }
   if (ambAtual < 0) { ambAtual = ambAnt = foco; ambT = 1.0f; }
   else ambTrocar(foco);
@@ -1136,6 +1138,7 @@ void perfilsel_atualizar(float dt, Uint32 agora) {
     // a promoção; o hit não aloca nem baixa e a promoção ocorre uma vez.
     muralTexturas[i] = tex_obter_larg_qualquer(muralCapas[i].url,
                                                muralPedidoLargura());
+    if (!muralTexturas[i]) muralTexturas[i] = tex_lembranca(muralCapas[i].url, NULL);
     if (muralTexturas[i]) {
       if (reduzida) muralFade[i] = 1.0f;
       else if (muralFade[i] < 1.0f) {
@@ -1314,7 +1317,7 @@ static void disco(GfxRect a, const ContaPerfil *p, float f, float alfa,
   corLegivel(&cr, &cg, &cb);
   gfx_rect(a, 0, GFX_DISCO, 0, 0, 0, 0, 0.09f, 0.09f, 0.10f, alfa);
   gfx_rect(a, 0, GFX_DISCO, 0, 0, 0, 0, cr, cg, cb, vivo * alfa);
-  foto = p->avatarUrl[0] ? tex_obter_larg(p->avatarUrl, a.w) : 0;
+  foto = p->avatarUrl[0] ? tex_obter_card(p->avatarUrl, a.w) : 0;
   // Static avatars also end the previous focus session (#660).
   if (focado && gifDono != p) { gifReset(); gifDono = p; }
   if (focado && gif_pode_animar() && !ajustes_animacoes_reduzidas()
