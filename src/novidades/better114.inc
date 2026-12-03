@@ -1,12 +1,15 @@
 // Nuvio+ 1.0.14 (29 Nov 2026): Watch Together with the family, seasonal home
 // row, autoplay that finds sources on every profile; reminders in More options,
-// sharper trailers, no grey posters on Samsung. Compact card (no previews).
+// thumbnail scrubbing (.tpk, Android), sharper trailers, no grey posters on Samsung. Compact card (no previews).
 // Settings › About › What's new reopens it.
 static const NovItem ITENS_B114[] = {
   { .grupo = "Destaques", .icone = "aj_users", .nome = "Assistir juntos",
     .frase = "Quando alguém da família estiver assistindo, aperte Juntar-se no cartão dele em Família assistindo e vejam sincronizados.", .linhas = 5 },
   { .icone = "aj_sparkles", .nome = "Reações",
     .frase = "Assistindo juntos, aperte para cima e mande um emoji que sobe na tela de todas as TVs.", .linhas = 4 },
+  { .icone = "aj_clapperboard", .nome = "Miniaturas ao avançar",
+    .frase = "Ao avançar ou voltar, uma fita de miniaturas mostra a cena a cada 10 segundos, feitas na própria TV, sem chave do Seekr.", .linhas = 5,
+    .plataformas = NOV_TPK | NOV_ANDROID | NOV_OUTRAS },
   { .icone = "aj_users", .nome = "Família em todas as TVs",
     .frase = "Um perfil que compartilha com a família em uma TV agora aparece em Família assistindo em todas as TVs.", .linhas = 4 },
   { .icone = "aj_calendar", .nome = "Fileira da temporada",
