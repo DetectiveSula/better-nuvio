@@ -51,6 +51,7 @@ static TituloTempo detalheTempo;
 #include "agenda.h"
 #include "agendaui.h"
 #include "vistoep.h"
+#include "idbase.h"
 #include "pessoa.h"
 #include "streams.h"
 #include "descoberta.h"
@@ -2078,6 +2079,62 @@ float detail_progresso(void) { return aberto && !carro ? suave(t) : 0.0f; }
 // dono relatou.
 //
 // `origem` (opcional) devolve 1 = foco, 2 = retomar, 3 = proximo, 0 = primeiro.
+// WATCHED HERE OR IN THE FETCHED PROGRESS.
+static int epVistoDet(const char *imdb, int t, int e) {
+  return vistoep_estado(imdb, t, e) == 1 || extras_ep_visto(t, e);
+}
+// THE SAME EPISODE AS THE SHOW'S "CONTINUE WATCHING" CARD (owner, 3 Dec 2026:
+// Teen Titans Go! showed "Next S4E3" on Home and Play here started S1E1,
+// the first unwatched one). Regular Nuvio's Play is the next-up episode.
+// The row is copied at most once a second: this runs on every frame.
+static int proximoDoContinuar(const CatItem *ci, int *t, int *e) {
+  static int cIdx = -2, cT, cE, cOk;
+  static Uint32 cEm;
+  Uint32 agora = SDL_GetTicks();
+  if (!ci || !ci->imdb[0]) return 0;
+  if (cIdx != idx || agora - cEm > 1000u) {
+    CatItem *cw = malloc(sizeof *cw * 40);
+    cIdx = idx; cEm = agora; cOk = 0;
+    if (cw) {
+      int n = cat_copiar_fileira("continue_watching", cw, 40, NULL), i;
+      size_t L = idbase_len(ci->imdb);
+      for (i = 0; i < n; i++)
+        if (idbase_len(cw[i].imdb) == L && !strncmp(cw[i].imdb, ci->imdb, L) &&
+            cw[i].temporada > 0 && cw[i].episodio > 0) {
+          cT = cw[i].temporada; cE = cw[i].episodio; cOk = 1;
+          break;
+        }
+      free(cw);
+    }
+  }
+  if (!cOk || epVistoDet(ci->imdb, cT, cE)) return 0;
+  *t = cT; *e = cE;
+  return 1;
+}
+// Not in Continue Watching: the episode after the furthest one watched, in
+// the page's episode order, skipping watched ones. 0 when nothing is watched.
+static int proximoDepoisDoMaisAlto(const CatItem *ci, int *t, int *e) {
+  int nt = extras_n_temporadas(), ut = -1, ui = -1, a, i;
+  if (!ci || nt <= 0) return 0;
+  for (a = 0; a < nt; a++) {
+    int tn = extras_temporada_numero(a), ne = extras_n_eps(a);
+    if (tn < 1) continue;
+    for (i = 0; i < ne; i++) {
+      int en = extras_ep_numero(a, i);
+      if (en > 0 && epVistoDet(ci->imdb, tn, en)) { ut = a; ui = i; }
+    }
+  }
+  if (ut < 0) return 0;
+  for (a = ut; a < nt; a++) {
+    int tn = extras_temporada_numero(a), ne = extras_n_eps(a);
+    if (tn < 1) continue;
+    for (i = a == ut ? ui + 1 : 0; i < ne; i++) {
+      int en = extras_ep_numero(a, i);
+      if (en > 0 && !epVistoDet(ci->imdb, tn, en)) { *t = tn; *e = en; return 1; }
+    }
+  }
+  return 0;
+}
 static int episodioPadrao(int *temp, int *epis, int *origem) {
   const CatItem *ci = cat_item(idx);
   const CatEp *ep;
@@ -2089,6 +2146,15 @@ static int episodioPadrao(int *temp, int *epis, int *origem) {
     if (epis) *epis = ci->episodio;
     if (origem) *origem = 2;
     return 1;
+  }
+  // Next up, as Home shows it, then the episode after the furthest watched.
+  { int t, e;
+    if (proximoDoContinuar(ci, &t, &e) || proximoDepoisDoMaisAlto(ci, &t, &e)) {
+      if (temp) *temp = t;
+      if (epis) *epis = e;
+      if (origem) *origem = 3;
+      return 1;
+    }
   }
   // Local history works before the asynchronous progress response arrives.
   { int t, e;
@@ -5867,7 +5933,8 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
                            r.h - th.h + NV_DETP_EP_RAIO };
   // The old Apple TV thumbnail stays fixed; focus lives on the text card.
   const float texW = r.w;
-  GLuint t2 = arte ? tex_obter_larg(arte, texW) : 0;
+  // A still seen before shows its tiny copy while it reloads (tex_obter_card).
+  GLuint t2 = arte ? tex_obter_card(arte, texW) : 0;
   // STILL QUE NAO EXISTE NEM NO METAHUB NEM NO TMDB (One Piece da 2a
   // temporada em diante, 23/09): o card nao fica cinza, leva o fundo da serie
   // — o numero e o nome do episodio ja estao no texto por cima. O still
@@ -5876,7 +5943,7 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
     // Same hierarchy as before (show landscape art, then its poster), with the
     // landscape art now from the selected provider.
     const char *reserva = paisagem ? paisagem : (serie->poster[0] ? serie->poster : NULL);
-    GLuint t3 = reserva ? tex_obter_larg(reserva, texW) : 0;
+    GLuint t3 = reserva ? tex_obter_card(reserva, texW) : 0;
     if (t3) { arte = reserva; t2 = t3; }
   }
   // UNAIRED EPISODE, LANDSCAPE ART (owner request, Stage E). Before an episode
@@ -5889,7 +5956,7 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
                         ep->thumb, serie->poster, paisagem,
                         arte == ep->thumb ? tex_aspecto(arte) : (arte == serie->poster ? 0.5f : 0.0f))) {
     arte = paisagem;
-    t2 = tex_obter_larg(arte, texW);
+    t2 = tex_obter_card(arte, texW);
   }
   float aArte = (c >= 0 && c < DET_REV_EP) ? revela_arte(&revEp[c], t2 != 0, agora) : 1.0f;
   // Approved Modern material C: page background at rest, quiet panel on focus.
