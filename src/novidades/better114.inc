@@ -28,8 +28,8 @@ static const NovItem ITENS_B114[] = {
   { .icone = "aj_monitor-play", .nome = "Trailers em alta qualidade",
     .frase = "Os trailers do YouTube tocam na melhor qualidade disponível, até 1080p, em vez de cair para 360p.", .linhas = 4 },
   { .icone = "aj_images", .nome = "Pôsteres sem cinza",
-    .frase = "Pôsteres já vistos ficam na tela ao rolar de volta ou sair de um título, e fileiras inteiras não ficam mais cinza.", .linhas = 5,
-    .plataformas = NOV_TPK | NOV_OUTRAS },
+    .frase = "Pôsteres, Continuar assistindo, Família e coleções já vistos aparecem na hora ao rolar, sair de um título ou reabrir o app.", .linhas = 5,
+    .plataformas = NOV_TPK | NOV_ANDROID | NOV_OUTRAS },
   { .icone = "aj_layers", .nome = "Títulos com o mesmo nome",
     .frase = "Títulos com o nome de outro não se misturam mais, e fontes do episódio errado param sem salvar o progresso.", .linhas = 5 },
 };
