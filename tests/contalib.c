@@ -246,7 +246,26 @@ static int ocultoE5(const char *id, int t, int e, long long ms) {
   return !strcmp(id, "ttA") && t == 6 && e == 5;
 }
 
+// "From the highest episode": rewatching S2E1 after S4E2 keeps S4E3 as next,
+// and the show sorts by its latest watch, ahead of a show watched in between.
+static void sementeMaisAltoRecente(void) {
+  ContaVisto v[3]; ContaSemente s[4];
+  memset(v, 0, sizeof v);
+  snprintf(v[0].id, sizeof v[0].id, "tt2771780"); v[0].temporada = 4; v[0].episodio = 2; v[0].vistoMs = 100;
+  snprintf(v[1].id, sizeof v[1].id, "tt0903747"); v[1].temporada = 1; v[1].episodio = 5; v[1].vistoMs = 200;
+  snprintf(v[2].id, sizeof v[2].id, "tt2771780"); v[2].temporada = 2; v[2].episodio = 1; v[2].vistoMs = 300;
+  int n = contalib_sementes_de(v, 3, s, 4, 1);
+  confere("duas series", n, 2);
+  confereTexto("a revista ha pouco vem primeiro", s[0].id, "tt2771780");
+  confere("ainda sugere o episodio depois do mais alto (temporada)", s[0].temporada, 4);
+  confere("ainda sugere o episodio depois do mais alto (episodio)", s[0].episodio, 3);
+  confere("com o instante mais novo da serie", (int)s[0].vistoMs, 300);
+  n = contalib_sementes_de(v, 3, s, 4, 0);
+  confere("pelo mais recente: a ancora e o S2E1", s[0].temporada * 100 + s[0].episodio, 202);
+}
+
 int main(void) {
+  sementeMaisAltoRecente();
   static const char *SEMENTE[3] = { "tt0111161", "tt4154796", "tt0068646" };
   static const char *OUTRA[2]   = { "tt0816692", "tt0109830" };
 
@@ -461,10 +480,11 @@ int main(void) {
     contalib_gestos_locais(NULL);
     confere("snapshot: next-up S6E6", contalib_sementes_a_seguir(s, 2, 1) == 1 && s[0].episodio == 6, 1);
     /* 1/2. marked watched (or playback finished: the journal intent) */
-    estE = 6; estMs = 300;
+    /* watched_at above is in seconds (200 s = 200000 ms); the gesture is later. */
+    estE = 6; estMs = 300000;
     contalib_gestos_locais(locaisTeste);
     confere("mark S6E6 here: next-up S6E7", contalib_sementes_a_seguir(s, 2, 1) == 1 && s[0].episodio == 7, 1);
-    confere("mark: anchor time is the gesture", (int)s[0].vistoMs, 300);
+    confere("mark: anchor time is the gesture", (int)s[0].vistoMs, 300000);
     /* also with the most-recent anchor rule */
     confere("mark (recent anchor): S6E7", contalib_sementes_a_seguir(s, 2, 0) == 1 && s[0].episodio == 7, 1);
     contalib_gestos_locais(NULL);

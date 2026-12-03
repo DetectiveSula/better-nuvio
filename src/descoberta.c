@@ -3556,7 +3556,13 @@ static int contaASeguir(CatItem *lista, int n, int max, int comOutraFonte) {
       if (found >= 0) {
         int higher = r->temporada > sem[found].temporada ||
           (r->temporada == sem[found].temporada && r->episodio + 1 > sem[found].episodio);
-        if (ajustes_cw_do_episodio_mais_alto() ? !higher : r->lastWatchedMs <= sem[found].vistoMs) continue;
+        if (ajustes_cw_do_episodio_mais_alto() && !higher) {
+          // A lower episode watched here keeps the next episode, but the
+          // show's latest watch decides its place (contalib_sementes_de).
+          if (r->lastWatchedMs > sem[found].vistoMs) sem[found].vistoMs = r->lastWatchedMs;
+          continue;
+        }
+        if (!ajustes_cw_do_episodio_mais_alto() && r->lastWatchedMs <= sem[found].vistoMs) continue;
       } else { if (nSem >= PROX_MAX_BUSCAS) continue; found = nSem++; }
       snprintf(sem[found].id, sizeof sem[found].id, "%s", r->contentId);
       sem[found].temporada = r->temporada; sem[found].episodio = r->episodio + 1;
