@@ -23,6 +23,8 @@ static const NovItem ITENS_B114[] = {
     .frase = "No player da TV, os botões agora ficam embaixo da barra, como no Nuvio original, e os extras foram para Mais opções.", .linhas = 5 },
   { .grupo = "Correções", .icone = "aj_list-video", .nome = "Reprodução automática",
     .frase = "Nos outros perfis, a reprodução automática não diz mais que não há fontes quando elas existem.", .linhas = 4 },
+  { .icone = "aj_circle-play", .nome = "Próximo episódio certo",
+    .frase = "Uma série vista há pouco vai para a frente de Continuar assistindo, e Reproduzir na página dela toca o próximo episódio.", .linhas = 5 },
   { .icone = "aj_film", .nome = "Trailers da Apple TV+",
     .frase = "Os originais da Apple TV+ agora mostram o trailer pelo YouTube.", .linhas = 3 },
   { .icone = "aj_monitor-play", .nome = "Trailers em alta qualidade",
