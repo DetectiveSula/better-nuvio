@@ -240,6 +240,16 @@ static const char *frase(int p) {
     };
     return toque[p];
   }
+  if (dicascontrole_modo() == DICAS_TV_SAM) {
+    // The S90C's SolarCell remote has no "CH" marking: up/down on a bar.
+    static const char *const sam[] = {
+      "Canal para cima abre Salvos e Avisos na lateral direita.",
+      "Canal para baixo abre o Spotlight, a busca de qualquer tela.",
+      "Segure Canal para cima e a ilha vira um painel de ajustes rápidos, com atalhos que você escolhe.",
+      "Segure OK num cartaz para ver opções do título."
+    };
+    return sam[p];
+  }
   static const char *const tv[] = {
     "CH+ abre Salvos e Avisos na lateral direita.",
     "CH- abre o Spotlight, a busca de qualquer tela.",
@@ -394,38 +404,93 @@ static void remotoLG(float x, float y, float s, int tk, float prensa, float a) {
   tecla((GfxRect){x + 142 * s, y + 470 * s, 86 * s, 88 * s}, "CH-", tk == TK_CHMENOS, prensa, a);
 }
 
-// SAMSUNG SMART REMOTE SOLARCELL (TM2361E): fininho e minimo, d-pad em anel
-// com OK no meio, Voltar/Inicio/Play em circulos, rockers VOL e CH lado a
-// lado e a faixa solar embaixo (o detalhe do modelo novo).
+// SAMSUNG SOLARCELL SMART REMOTE, 2023 (VG-TM2360E, the S90C's; drawn from
+// the owner's photo, 4 Dec 2026): long matte-black bar. Power top left with
+// the 123/colour key under it, mic top right, a ring d-pad with a blank
+// centre, Back / Home / Play-pause, then VOL (+/-) and CH (up/down chevrons)
+// as two flat toggle bars side by side, four app keys in a diamond and the
+// SAMSUNG wordmark at the foot. The solar panel is on the back, not drawn.
+static void chevron(float cx, float cy, float r, int baixo, float lum, float a) {
+  float d = baixo ? 1 : -1;
+  gfx_girar(d * .7854f, cx - r * .5f, cy);
+  gfx_cor((GfxRect){cx - r * .5f - .5f, cy - 1.5f, r * .78f, 3}, .5f, lum, lum, lum, a);
+  gfx_sem_girar();
+  gfx_girar(-d * .7854f, cx + r * .5f, cy);
+  gfx_cor((GfxRect){cx + r * .5f - r * .78f + .5f, cy - 1.5f, r * .78f, 3}, .5f, lum, lum, lum, a);
+  gfx_sem_girar();
+}
+static int rotuloMudo;   // remote shrunk into the corner: shapes only, no tiny text
+static void rotulo(const char *s, TxtEstilo e, float x, float y, float w, float h,
+                   float r, float g, float b, float a) {
+  if (rotuloMudo) return;
+  TxtLinha l = txt_linha_corta(e, s, (int)(r * 255), (int)(g * 255), (int)(b * 255), 255, w);
+  txt_desenhar_alpha(l, x + (w - l.w) * .5f, y + (h - l.h) * .5f, a);
+}
 static void remotoSAM(float x, float y, float s, int tk, float prensa, float a) {
-  GfxRect corpo = {x, y, 230 * s, 620 * s};
-  gfx_cor(corpo, .16f, .09f, .095f, .11f, a);
-  gfx_anel(corpo, .16f, 1.5f, 1, 1, 1, .10f * a);
-  gfx_cor((GfxRect){x + 20 * s, y + 24 * s, 24 * s, 24 * s}, .5f, .30f, .12f, .12f, .7f * a); // power
-  gfx_cor((GfxRect){x + 186 * s, y + 24 * s, 24 * s, 24 * s}, .5f, .20f, .21f, .24f, a);      // microfone
+  const float kb = .17f;   // key body on the black bar
+  rotuloMudo = s < .5f;
+  GfxRect corpo = {x, y, 230 * s, 850 * s};
+  gfx_cor(corpo, .045f, .075f, .078f, .085f, a);
+  gfx_anel(corpo, .045f, 1.5f, 1, 1, 1, .09f * a);
   float cx = x + 115 * s;
-  GfxRect dpad = {cx - 80 * s, y + 74 * s, 160 * s, 160 * s};
-  gfx_cor(dpad, .5f, .18f, .19f, .22f, a);
-  tecla((GfxRect){cx - 38 * s, y + 116 * s, 76 * s, 76 * s}, "OK", tk == TK_OK, prensa, a);
+  // power (top left), mic (top right), the pairing LED between them
+  { GfxRect pw = {x + 20 * s, y + 20 * s, 30 * s, 30 * s};
+    gfx_cor(pw, .5f, kb, kb, kb + .01f, a);
+    gfx_anel((GfxRect){pw.x + 8 * s, pw.y + 8 * s, 14 * s, 14 * s}, .5f, 2, .55f, .55f, .57f, a);
+    gfx_cor((GfxRect){pw.x + 13.5f * s, pw.y + 5 * s, 3 * s, 10 * s}, .5f, kb, kb, kb + .01f, a);
+    gfx_cor((GfxRect){pw.x + 14 * s, pw.y + 6 * s, 2 * s, 8 * s}, .5f, .55f, .55f, .57f, a); }
+  // mic on the same line as the 123 key (owner's photo)
+  { GfxRect mic = {x + 172 * s, y + 61 * s, 38 * s, 38 * s};
+    gfx_cor(mic, .5f, .22f, .225f, .24f, a);
+    gfx_icone((GfxRect){mic.x + 9 * s, mic.y + 9 * s, 20 * s, 20 * s}, "aj_mic", .72f, .72f, .74f, a); }
+  gfx_cor((GfxRect){cx - 3 * s, y + 36 * s, 6 * s, 6 * s}, .5f, .3f, .3f, .32f, a);
+  // 123 / colour key under power
+  { GfxRect k = {x + 18 * s, y + 62 * s, 36 * s, 36 * s};
+    static const float cor[4][3] = {{.85f,.25f,.25f},{.3f,.75f,.35f},{.9f,.78f,.2f},{.3f,.5f,.9f}};
+    gfx_cor(k, .5f, kb, kb, kb + .01f, a);
+    for (int i = 0; i < 4; i++)
+      gfx_cor((GfxRect){k.x + (8 + i * 5.5f) * s, k.y + 9 * s, 3.5f * s, 3.5f * s}, .5f, cor[i][0], cor[i][1], cor[i][2], .9f * a);
+    rotulo("123", TXT_MINI, k.x, k.y + 14 * s, k.w, 16 * s, .7f, .7f, .72f, a); }
+  // ring d-pad with a blank centre (OK)
+  { GfxRect anel = {cx - 72 * s, y + 104 * s, 144 * s, 144 * s};
+    gfx_cor(anel, .5f, .20f, .205f, .22f, a);
+    gfx_cor((GfxRect){cx - 46 * s, y + 130 * s, 92 * s, 92 * s}, .5f, .075f, .078f, .085f, a);
+    corpoLum = .08f;
+    tecla((GfxRect){cx - 40 * s, y + 136 * s, 80 * s, 80 * s}, "OK", tk == TK_OK, prensa, a); }
+  // Return, Home, Play/pause: the app's own icons, not drawn shapes
   for (int i = 0; i < 3; i++) {
-    GfxRect b = {x + (24 + i * 68) * s, y + 266 * s, 52 * s, 52 * s};
-    gfx_cor(b, .5f, .16f, .17f, .20f, a);
+    // Home sits a little lower than Return and Play/pause, as on the remote.
+    float bx = x + (32 + i * 64) * s, by = y + (i == 1 ? 276 : 266) * s;
+    gfx_cor((GfxRect){bx, by, 38 * s, 38 * s}, .5f, kb, kb, kb + .01f, a);
+    if (i < 2) gfx_icone((GfxRect){bx + 9 * s, by + 9 * s, 20 * s, 20 * s},
+                         i == 0 ? "aj_corner-up-left" : "aj_house", .72f, .72f, .74f, a);
+    else {   // play and pause side by side, like the key's marking
+      gfx_icone((GfxRect){bx + 5 * s, by + 11 * s, 16 * s, 16 * s}, "aj_play", .72f, .72f, .74f, a);
+      gfx_icone((GfxRect){bx + 18 * s, by + 11 * s, 16 * s, 16 * s}, "aj_pause", .72f, .72f, .74f, a);
+    }
   }
-  forma(x + 50 * s, y + 292 * s, 13 * s, 0, .6f * a);
-  forma(x + 118 * s, y + 292 * s, 12 * s, 1, .6f * a);
-  forma(x + 186 * s, y + 292 * s, 12 * s, 2, .6f * a);
-  GfxRect vol = {x + 24 * s, y + 352 * s, 84 * s, 196 * s};
-  gfx_cor(vol, .22f, .16f, .17f, .20f, a);
-  texto("+", TXT_CAPTION, vol.x, vol.y + 20 * s, vol.w, .5f * a);
-  texto("−", TXT_CAPTION, vol.x, vol.y + vol.h - 62 * s, vol.w, .5f * a);
-  corpoLum = .1f;
-  rockerCH((GfxRect){x + 122 * s, y + 352 * s, 84 * s, 94 * s}, (GfxRect){x + 122 * s, y + 454 * s, 84 * s, 94 * s}, .16f, .17f, .20f, a);
-  tecla((GfxRect){x + 122 * s, y + 352 * s, 84 * s, 94 * s}, "CH+", tk == TK_CHMAIS, prensa, a);
-  tecla((GfxRect){x + 122 * s, y + 454 * s, 84 * s, 94 * s}, "CH-", tk == TK_CHMENOS, prensa, a);
-  GfxRect solar = {x + 24 * s, y + 570 * s, 182 * s, 30 * s};
-  gfx_cor(solar, .5f, .05f, .055f, .07f, a);
-  for (int i = 1; i < 6; i++)
-    gfx_cor((GfxRect){solar.x + i * solar.w / 6, solar.y + 3 * s, 1.5f, solar.h - 6 * s}, 0, 1, 1, 1, .07f * a);
+  // VOL (left) and CH (right): + / up above, - / down below, a flat bar between
+  rotulo("+", TXT_CAPTION, x + 22 * s, y + 322 * s, 88 * s, 30 * s, .7f, .7f, .72f, a);
+  rotulo("−", TXT_CAPTION, x + 22 * s, y + 380 * s, 88 * s, 30 * s, .7f, .7f, .72f, a);
+  gfx_cor((GfxRect){x + 22 * s, y + 357 * s, 88 * s, 16 * s}, .5f, .26f, .265f, .28f, a);
+  gfx_cor((GfxRect){x + 120 * s, y + 357 * s, 88 * s, 16 * s}, .5f, .26f, .265f, .28f, a);
+  { GfxRect up = {x + 137 * s, y + 318 * s, 54 * s, 36 * s}, dn = {x + 137 * s, y + 376 * s, 54 * s, 36 * s};
+    float lu = tk == TK_CHMAIS ? .08f : .7f, ld = tk == TK_CHMENOS ? .08f : .7f;
+    // Label-less keys (w < 56): the chevron drawn over them is the marking.
+    tecla(up, "CH+", tk == TK_CHMAIS, prensa, a);
+    tecla(dn, "CH-", tk == TK_CHMENOS, prensa, a);
+    chevron(up.x + up.w * .5f, up.y + up.h * .5f + 3 * s, 16 * s, 0, lu, a);
+    chevron(dn.x + dn.w * .5f, dn.y + dn.h * .5f - 3 * s, 16 * s, 1, ld, a); }
+  // four app keys in a diamond (names only, no brand art)
+  { static const char *const nome[4] = {"N", "TV+", "prime", "D+"};
+    static const float pos[4][2] = {{22, 452}, {91, 428}, {160, 452}, {91, 486}};
+    for (int i = 0; i < 4; i++) {
+      GfxRect k = {x + pos[i][0] * s, y + pos[i][1] * s, 48 * s, 48 * s};
+      gfx_cor(k, .5f, i == 1 ? .30f : kb, i == 1 ? .31f : kb, i == 1 ? .33f : kb + .01f, a);
+      rotulo(nome[i], TXT_MINI, k.x - 6 * s, k.y, k.w + 12 * s, k.h,
+             i == 0 ? .86f : .75f, i == 0 ? .2f : .75f, i == 0 ? .2f : .77f, .9f * a);
+    } }
+  rotulo("SAMSUNG", TXT_MINI, x, y + 800 * s, corpo.w, 20 * s, .55f, .55f, .57f, .8f * a);
 }
 
 // GOOGLE TV (controle do Google TV Streamer): pilula clara com as pontas
@@ -511,8 +576,9 @@ static void remoto(int modo, float x, float y, float s, int p, float prensa, flo
 static void pose(int modo, float t, int red, float *x, float *y, float *s, float *a) {
   int toque = modo == DICAS_TOQUE;
   float rw = toque ? 320 : (modo == DICAS_TV_SAM ? 230 : 250);
-  float rh = toque ? 620 : (modo == DICAS_TV_SAM ? 620 : 600);
-  float sCheio = fminf(1.0f, (NV_TELA_H * .52f) / rh);
+  float rh = toque ? 620 : (modo == DICAS_TV_SAM ? 850 : 600);
+  // The Samsung bar is long: same width as before, so it gets more height.
+  float sCheio = fminf(1.0f, (NV_TELA_H * (modo == DICAS_TV_SAM ? .72f : .52f)) / rh);
   float sCanto = sCheio * .38f;
   float entra = red ? 1 : anim_suave(fminf(t / .8f, 1));
   float sai = red ? (t > tAbre(modo, pagina) ? 1 : 0)
