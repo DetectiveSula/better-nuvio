@@ -1393,13 +1393,19 @@ static void busca_evento_(const SDL_Event *e) {
 // the bottom"). TV with the field empty: the poster height is what fills the
 // column below the recent-search chips across the suggestion rows, clamped
 // between the normal size and 1.6x. 0 = not the landing (normal size).
+// RESULTS AT THE TRENDING SIZE (owner, 4 Dec 2026: "make search results same
+// size as the trending movies and trending shows"): the last landing width is
+// kept and the result rows use it too, so typing never shrinks the posters.
+static float cartazLandingUlt;
 static float buCartazLanding(void) {
-  if (buTelefone() || !sugestao || nFil <= 0) return 0.0f;
+  if (buTelefone() || nFil <= 0) return 0.0f;
+  if (!sugestao) return cartazLandingUlt;
   float topo = recentesVisiveis() ? sugDesloc : 0.0f;
   float livre = BU_RES_AREA_H - topo - (float)(nFil - 1) * BU_SECAO_GAP - (float)nFil * (BU_KICK_CARTAZ + BU_NOME_ALT);
   float w = livre / (float)nFil / 1.5f;
   if (w < BU_CARTAZ_W) w = BU_CARTAZ_W;
   if (w > BU_CARTAZ_W * 1.6f) w = BU_CARTAZ_W * 1.6f;
+  cartazLandingUlt = w;
   return w;
 }
 static float buPasso(void) {
