@@ -58,27 +58,30 @@ static void measure(const char *dir, int addon, int verify) {
     if(addon) assert(cleanCalls==cleans && "focus must reuse parsed addon cards");
   }
 }
-// Compare the real sheet with the previous opaque RGB rendering, including
-// antialiased edges and animation alpha over both grey and light artwork.
+// Compare the real sheet with an independent draw of the same text over the
+// card's fill, including antialiased edges and animation alpha over both grey
+// and light artwork.
 static int pixelLine(const char *label, TxtEstilo style, const char *s,
                      int r, int g, int b, float x, float y, float alpha,
-                     int background, const char *icon) {
+                     int background, const char *icon, float iconTone) {
   unsigned char actual[640*48*4], expected[sizeof actual];
-  int height=style==TXT_CALLOUT?40:28;
+  int height=style==TXT_AJ_TIT28?40:28;
   size_t bytes=640*height*4;
   glReadPixels((int)x,1080-(int)y-height,640,height,GL_RGBA,GL_UNSIGNED_BYTE,actual);
   glClearColor(background/255.0f,background/255.0f,background/255.0f,1);
   glClear(GL_COLOR_BUFFER_BIT);
+  // The unfocused card's own fill sits under its text (streams.c corpoFolha).
+  gfx_cor((GfxRect){x-40,y-40,760,140},0,.112f,.119f,.132f,.94f*alpha);
   if(icon) {
-    gfx_icone((GfxRect){x,y+3,22,22},icon,r/255.0f,g/255.0f,b/255.0f,alpha);
+    gfx_icone((GfxRect){x,y+3,22,22},icon,iconTone,iconTone,iconTone-.01f,alpha);
     x+=30;
   }
   TxtLinha l=txt_linha(style,s,r,g,b,255);
   txt_desenhar_alpha(l,x,y,alpha);
   glReadPixels((int)x-(icon?30:0),1080-(int)y-height,640,height,GL_RGBA,GL_UNSIGNED_BYTE,expected);
-  int mismatches=0, ink=0, iconInk=0;
+  int mismatches=0, ink=0, iconInk=0, card=expected[(height-1)*640*4+639*4];
   for(size_t p=0;p<bytes;p+=4) {
-    if(expected[p]!=background) { ink++; if((p/4)%640<22) iconInk++; }
+    if(abs(expected[p]-card)>2) { ink++; if((p/4)%640<22) iconInk++; }
     for(int c=0;c<4;c++) if(abs(actual[p+c]-expected[p+c])>1) { mismatches++; break; }
   }
   printf("pixels %s bg=%d alpha=%.1f mismatches=%d ink=%d\n",label,background,alpha,mismatches,ink);
@@ -108,22 +111,27 @@ static void pixels(const char *dir) {
       montar(automaticaDaFolha());
       float a=fade?.6f:1, x=FOLHA_PAD_E+FOLHA_TXT;
       float y=FOLHA_TOPO+linhaY[0]+20+(failed?FOLHA_MARCA_H:0);
-      char title[96], ep[64]="";
+      // The source card since commit bc3cf2a5d: title in TXT_AJ_TIT28, addon lines from
+      // top+42 every FOLHA_VOD_ADDON_LD. Without addon text the title is the
+      // composed "1080p · service".
+      char title[160];
       if(addon) snprintf(title,sizeof title,"%s",textoAddonDa(0)->titulo);
-      else tituloConteudo(&lista[0],title,sizeof title,ep,sizeof ep);
+      else {
+        char service[112]; cartaoServico(&lista[0],service,sizeof service);
+        snprintf(title,sizeof title,"%dp%s%s",lista[0].altura,service[0]?" · ":"",service);
+      }
       // Redraw for each crop because pixelLine clears the framebuffer.
       int count=addon?3:1;
       for(int line=0;line<count;line++) {
         txt_novo_quadro();
         glClearColor(bg/255.0f,bg/255.0f,bg/255.0f,1); glClear(GL_COLOR_BUFFER_BIT);
         corpoFolha(0,1920,a,SDL_GetTicks(),0);
-        if(line==0) ok &= pixelLine(failed?"failed title":"title",TXT_CALLOUT,title,
-                                   failed?105:205,failed?105:205,failed?103:203,x,y,a,bg,NULL);
+        if(line==0) ok &= pixelLine(failed?"failed title":"title",TXT_AJ_TIT28,title,
+                                   addon?245:235,addon?245:235,addon?243:233,x,y,a,bg,NULL,0);
         else {
           const LinhaAddon *l=&textoAddonDa(0)->linhas[line-1];
           ok &= pixelLine(line==1?"numbers + icon":"secondary + icon",TXT_PG_FIM,l->tx[0],
-                          line==1?180:130,line==1?180:130,line==1?180:130,
-                          x,y+40+(line-1)*FOLHA_ADDON_LD,a,bg,l->ic[0]);
+                          184,184,182,x,y+42+(line-1)*FOLHA_VOD_ADDON_LD,a,bg,l->ic[0],.72f);
         }
       }
       stream_vod_tocou(0);
