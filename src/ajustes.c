@@ -984,7 +984,7 @@ static const char *V_FONTE_REPOR[] = { "Desligado", "1 fonte", "2 fontes", "3 fo
 // Nuvio (nome do conteudo em cima, logos de qualidade embaixo, tamanho); 1 =
 // o nome e a descricao como o addon formatou — quem monta o proprio formato no
 // AIOStreams quer ver o dele.
-static const char *V_FONTE_TEXTO[] = { "Do Nuvio", "Do addon", "Logo do título" };
+static const char *V_FONTE_TEXTO[] = { "Do Nuvio", "Do addon", "Logo do título", "Do addon, título do Nuvio" };
 // #90: o fundo de arte da tela de escolha de perfil (psfundo.c). "Automático"
 // e o comportamento atual (perfil primeiro, catalogo como reserva, com
 // rotacao); "Desligado" volta a tela ao que era antes da issue — psfundo nao
@@ -1425,7 +1425,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Escolher a fonte ao reproduzir", V_LIGA, 2), // local: ver ajustes_fonte_manual
   ESC("Fonte automática",           V_FONTE_AUTO, 2),  // local: ver fonteauto.h
   ESC("Outra fonte se falhar",      V_FONTE_REPOR, 4), // local: ver ajustes_fonte_repor
-  ESC("Texto das fontes",           V_FONTE_TEXTO, 3), // local: ver ajustes_fonte_texto_addon
+  ESC("Texto das fontes",           V_FONTE_TEXTO, 4), // local: ver ajustes_fonte_texto_addon
 
   ESC("Pôsteres horizontais",       V_LIGA, 2),   // modernLandscapePostersEnabled
   ESC("Fundo em tela cheia",        V_LIGA, 2),   // modernHeroFullScreenBackdropEnabled
@@ -3044,7 +3044,9 @@ int ajustes_brilho_player(void)    { int v = valor[AJ_BRILHO_PLAYER]; return v <
 void ajustes_espelhar_enquetes(int ligado) { int n = ligado ? 0 : 1; if (valor[AJ_ENQUETES] != n) { valor[AJ_ENQUETES] = n; AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar()); } }
 int ajustes_fonte_hdr(void)        { int v = valor[AJ_FONTE_HDR]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_fonte_ordem_addon(void)   { return valor[AJ_FONTE_ORDEM_ADDON] == 1; }
-int ajustes_fonte_texto_addon(void)   { return valor[AJ_FONTE_TEXTO] == 1; }
+int ajustes_fonte_texto_addon(void)   { return valor[AJ_FONTE_TEXTO] == 1 || valor[AJ_FONTE_TEXTO] == 3; }
+// 3: the addon's description with Nuvio's own title ("1080p TB Instant").
+int ajustes_fonte_texto_titulo_nuvio(void) { return valor[AJ_FONTE_TEXTO] == 3; }
 // "Logo do titulo" (dono, 03/10, em teste): o layout do Nuvio com a logo do
 // conteudo no lugar do nome escrito em cada linha. Indice 2: o 0 e o 1 ja
 // estavam gravados em fonteTextoLocal.

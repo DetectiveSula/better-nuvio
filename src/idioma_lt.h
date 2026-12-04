@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Iš priedo: paleidžia pirmą leidžiamą šaltinį nerikiuojant pagal kokybę ir nenaudojant ankstesnių pasirinkimų."),
   T("Do app", "Iš programos"),
+  T("Do addon, título do Nuvio", "Priedo tekstas, Nuvio pavadinimas"),
   T("Do catálogo, quando ele já foi lido", "Iš katalogo, kai jis jau perskaitytas"),
   T("Do link", "Iš nuorodos"),
   T("Do seu jeito", "Jūsų būdu"),

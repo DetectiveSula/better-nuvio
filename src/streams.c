@@ -3898,6 +3898,7 @@ static int linhaAnt = -1, focoVisto = -1;
 // densa e a que se esta lendo abre inteira.
 #define FOLHA_ADDON_FECHADA 2
 #define FOLHA_ADDON_LD     28.0f
+#define FOLHA_VOD_ADDON_LD 36.0f  // the source card's own line pitch (top+42 -> top+78)
 static void linhaLimpa(char *d, size_t tam, const char *ini, size_t n) {
   size_t k = 0;
   while (n && (*ini == ' ' || *ini == '\t')) { ini++; n--; }
@@ -4335,6 +4336,22 @@ static void cartaoSubtitulo(const Stream *s,char *out,size_t n) {
   snprintf(out,n,"%s%s%s%s%s",title,title[0]&&language[0]?" · ":"",language,
            (title[0]||language[0])&&scraper[0]?" · ":"",scraper);
 }
+// The formatter decides "Not Cached" from what the addon saw (TorBox instant
+// via StremThru reads as P2P to it). When this app has confirmed the source is
+// cached, the title says so instead of contradicting the green status.
+static void tituloCacheConfirmado(char *t,size_t n) {
+  static const char *const NEG[]={"not cached","uncached"};
+  for(size_t k=0;k<sizeof NEG/sizeof *NEG;k++) {
+    char *p;
+    while((p=strcasestr(t,NEG[k]))) {
+      size_t l=strlen(NEG[k]);
+      int caps=isupper((unsigned char)p[l-1]);   // "NOT CACHED" stays in capitals
+      char rest[192];snprintf(rest,sizeof rest,"%s",p+l);
+      snprintf(p,n-(size_t)(p-t),"%s%s",caps?"CACHED":"Cached",rest);
+    }
+  }
+  nv_aparar_separadores(t);   // "… StremThru Torz |" -> no dangling separator
+}
 static void cartaoTamanho(const Stream *s,char *out,size_t n) {
   out[0]=0;
   if(s->tamanhoMB>0) {
@@ -4518,7 +4535,16 @@ static int temMarca(int i, int automatica) {
 // linha em foco. Usa nOrdem como o indice que a linha vai receber.
 static float alturaLinha(int i, int automatica, float abertura) {
   float h = FOLHA_LINHA_H + (temMarca(i, automatica) ? FOLHA_MARCA_H : 0);
-  if (!canalFolha) return h + FOLHA_FAIXA_H;
+  if (!canalFolha) {
+    // "Do addon": one description line fits where the composed card had its
+    // second line; extra lines add height, past FOLHA_ADDON_FECHADA only on focus.
+    if (ajustes_fonte_texto_addon() && !lista[i].naoVideo) {
+      int nl = textoAddonDa(i)->nl;
+      float vis = nl > FOLHA_ADDON_FECHADA ? FOLHA_ADDON_FECHADA + (nl - FOLHA_ADDON_FECHADA) * abertura : (float)nl;
+      if (vis > 1) h += (vis - 1) * FOLHA_VOD_ADDON_LD;
+    }
+    return h + FOLHA_FAIXA_H;
+  }
   if (ajustes_fonte_texto_addon()) {
     int nl = textoAddonDa(i)->nl;
     float vis = nl > FOLHA_ADDON_FECHADA ? FOLHA_ADDON_FECHADA + (nl - FOLHA_ADDON_FECHADA) * abertura : (float)nl;
@@ -6472,6 +6498,54 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
           i==melhor&&nFiltrados()>1?"Melhor para esta TV":i==preferida?"Sua escolha anterior":NULL;
         if(mark)caixaAlta(mark,ai,(int)(ag*255),(int)(ab*255),tx+indent,top,anim);
         top+=FOLHA_MARCA_H;
+      }
+      // "Do addon" (Ajustes > Texto das fontes): the formatter's own name and
+      // description, as Nuvio shows them, with the size as a pill underneath.
+      if(ajustes_fonte_texto_addon()&&!s->naoVideo) {
+        const TextoAddon *t=textoAddonDa(i);
+        float abr=grupo==1&&row==foco?abreFoco:row==linhaAnt?abreAnt:0.0f,ly=top+42,lw=tr-tx-indent;
+        char titulo[160];
+        if(ajustes_fonte_texto_titulo_nuvio()) {
+          // Nuvio's own title over the formatter's: quality, then the service ("1080p TB Instant").
+          char service[112],res[16],range[16];int hdr;
+          cartaoServico(s,service,sizeof service);rotuloQualidade(s,res,sizeof res,range,sizeof range,&hdr);
+          if(s->altura>0)snprintf(res,sizeof res,"%dp",s->altura);
+          snprintf(titulo,sizeof titulo,"%s%s%s",res,service[0]?" ":"",service);
+        } else {snprintf(titulo,sizeof titulo,"%s",t->titulo);if(cacheConfirmado(s))tituloCacheConfirmado(titulo,sizeof titulo);}
+        txt_desenhar_alpha(txt_linha_corta(TXT_AJ_TIT28,titulo,sel?250:235,sel?250:235,sel?248:233,255,lw),tx+indent,top,anim);
+        for(int k=0;k<t->nl;k++) {
+          float ak=anim;
+          if(k>=FOLHA_ADDON_FECHADA){if(abr<.02f)break;ak=anim*abr;}
+          float px=tx+indent;
+          for(int pc=0;pc<t->linhas[k].n&&tx+indent+lw-px>30;pc++) {
+            if(t->linhas[k].ic[pc]){gfx_icone((GfxRect){px,ly+3,22,22},t->linhas[k].ic[pc],.72f,.72f,.71f,ak);px+=30;}
+            if(t->linhas[k].tx[pc][0]){TxtLinha lp=txt_linha_corta(TXT_PG_FIM,t->linhas[k].tx[pc],184,184,182,255,tx+indent+lw-px);txt_desenhar_alpha(lp,px,ly,ak);px+=lp.w+18;}
+          }
+          ly+=k+1<FOLHA_ADDON_FECHADA?FOLHA_VOD_ADDON_LD:FOLHA_VOD_ADDON_LD*abr;
+        }
+        { int nl=t->nl;float vis=nl>FOLHA_ADDON_FECHADA?FOLHA_ADDON_FECHADA+(nl-FOLHA_ADDON_FECHADA)*abr:(float)(nl?nl:1);
+          ly=top+42+vis*FOLHA_VOD_ADDON_LD; }
+        float bx=tx+indent,by=ly-6;
+        char size[32];cartaoTamanho(s,size,sizeof size);
+        if(size[0]) {
+          char up[48];snprintf(up,sizeof up,"%s",i18n("Tamanho"));
+          for(char *c=up;*c;c++)if(*c>='a'&&*c<='z')*c=(char)(*c-32);
+          TxtLinha lk=txt_linha(TXT_ILHA_SECAO,up,235,235,233,255),lv=txt_linha(TXT_ILHA_SECAO,size,250,250,248,255);
+          float pw=14+lk.w+8+lv.w+14;
+          gfx_cor((GfxRect){bx,by,pw,34},.5f,0,0,0,.42f*anim);
+          txt_desenhar_alpha(lk,bx+14,by+(34-lk.h)*.5f,anim);
+          txt_desenhar_alpha(lv,bx+14+lk.w+8,by+(34-lv.h)*.5f,anim);
+          bx+=pw+18;
+        }
+        // Cache status as on the composed card: green bolt and label when cached.
+        { int cached=stream_cache_estado(s)==1;
+          if(cached){gfx_icone((GfxRect){bx,by+7,21,21},"aj_zap",.58f,.81f,.69f,anim);bx+=28;}
+          TxtLinha st=txt_linha(TXT_PG_FIM,i18n(stream_cache_rotulo(s)),cached?148:195,cached?207:195,cached?176:193,255);
+          txt_desenhar_alpha(st,bx,by+3,anim);bx+=st.w+20; }
+        int root=dupRoot&&i<dupCap?dupRoot[i]:-1,count=root>=0?dupCount[root]:1;
+        if(root==i&&count>1){char copies[80],countText[56];snprintf(countText,sizeof countText,i18n("%d fontes"),count);snprintf(copies,sizeof copies,"%s %s",dupExpanded==root?"−":"+",countText);txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,copies,214,214,212,255,fmaxf(0,tr-bx-36)),bx,by+3,anim);}
+        if(sel)gfx_icone((GfxRect){tr-20,by+8,18,18},"aj_info",.78f,.78f,.76f,anim);
+        continue;
       }
       char service[112],primary[160],secondary[640],size[32],res[16],range[16];int hdr;
       cartaoServico(s,service,sizeof service);cartaoSubtitulo(s,secondary,sizeof secondary);cartaoTamanho(s,size,sizeof size);

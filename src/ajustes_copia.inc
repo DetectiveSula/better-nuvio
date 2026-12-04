@@ -274,10 +274,11 @@ static void ajPartilharArquivo(size_t i,const char *raw,size_t len){
   ajPartilharCampos(jtArq[i].chave,kp,parts,jtArq[i].partes);memset(parts,0,sizeof parts);
 }
 /* Whole-TV choices that belong with a shared store: the poster service in use
- * goes with its configuration (filePosters). */
-static int ajPartilhaOpcao(int op){return op==AJ_POSTER_PROV;}
+ * goes with its configuration (filePosters). Source text (owner, 04/12/2026):
+ * one choice for every profile of the account, not a per-profile copy. */
+static int ajPartilhaOpcao(int op){return op==AJ_POSTER_PROV||op==AJ_FONTE_TEXTO;}
 static void ajPartilharOpcao(const char *key,BnValue v){const char *k=key;ajPartilharCampos(key,&k,&v,1);}
-static const char *ajShareTags[]={"posterProvLocal"};
+static const char *ajShareTags[]={"posterProvLocal","fonteTextoLocal"};
 static void ajPartilhasCiclo(uint64_t session,const char *owner){
   for(int target=1;target<=32&&ajCopyCurrent(session,owner);target++)
     for(size_t i=0;i<JT_N+sizeof ajShareTags/sizeof *ajShareTags&&ajCopyCurrent(session,owner);i++){

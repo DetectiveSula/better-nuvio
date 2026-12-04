@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Z dodatku: odtwarza pierwsze dozwolone źródło bez oceniania jakości i ponownego używania wcześniejszych wyborów."),
   T("Do app", "Z aplikacji"),
+  T("Do addon, título do Nuvio", "Tekst dodatku, tytuł Nuvio"),
   T("Do catálogo, quando ele já foi lido", "Z katalogu, gdy już został odczytany"),
   T("Do link", "Z linku"),
   T("Do seu jeito", "Po swojemu"),

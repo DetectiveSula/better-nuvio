@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "アドオンから：画質による順位付けや以前の選択の再利用をせず、最初の許可されたソースを再生します。"),
   T("Do app", "アプリから"),
+  T("Do addon, título do Nuvio", "アドオン表示・Nuvio タイトル"),
   T("Do catálogo, quando ele já foi lido", "読み込み済みのカタログから"),
   T("Do link", "リンクから"),
   T("Do seu jeito", "あなた流に"),

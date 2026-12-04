@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "От добавката: възпроизвежда първия разрешен източник без класиране по качество или повторно използване на предишни избори."),
   T("Do app", "От приложението"),
+  T("Do addon, título do Nuvio", "Текст от добавката, заглавие от Nuvio"),
   T("Do catálogo, quando ele já foi lido", "От каталога, щом е прочетен"),
   T("Do link", "От връзката"),
   T("Do seu jeito", "По ваш начин"),

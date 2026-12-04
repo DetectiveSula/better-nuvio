@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Van de add-on: speelt de eerste toegestane bron af zonder op kwaliteit te rangschikken of eerdere keuzes te hergebruiken."),
   T("Do app", "Uit de app"),
+  T("Do addon, título do Nuvio", "Add-ontekst, Nuvio-titel"),
   T("Do catálogo, quando ele já foi lido", "Uit de catalogus, zodra die gelezen is"),
   T("Do link", "Uit de link"),
   T("Do seu jeito", "Op jouw manier"),

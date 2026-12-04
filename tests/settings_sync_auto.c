@@ -233,17 +233,19 @@ int main(int argc,char **argv){
   /* Let each profile settle its file anchors first, as an installed TV has. */
   for(int p=1;p<=3;p++){selectProfile(p==2?2:1);for(int k=0;k<2;k++){if(jbCurrent)jbCurrent->jtProximo=0;sync1();}}
   assert(dados_gravar("seekr.txt","seekr-share-key-0123456789abcdef"));seekrCarregar();
-  int prov=(valorPadrao[AJ_POSTER_PROV]+1)%nValores(AJ_POSTER_PROV);valor[AJ_POSTER_PROV]=prov;assert(gravar());
+  int prov=(valorPadrao[AJ_POSTER_PROV]+1)%nValores(AJ_POSTER_PROV);valor[AJ_POSTER_PROV]=prov;valor[AJ_FONTE_TEXTO]=3;assert(gravar());
   {char file[600],buf[16];snprintf(file,sizeof file,"%s/share-prov.txt",server);snprintf(buf,sizeof buf,"%d",prov);spit(file,buf);}
   for(int k=0;k<3;k++){if(jbCurrent)jbCurrent->jtProximo=0;sync1();}
   assert(serverHas("better_nuvio",1,"fileSeekr0")&&serverHas("better_nuvio",2,"fileSeekr0"));
   assert(!serverHas("better_nuvio",2,"seekr-share-key"));
   assert(serverHas("better_nuvio",2,"posterProvLocal"));
+  assert(serverHas("better_nuvio",2,"fonteTextoLocal"));
   pass("share: a Seekr key and poster service changed on profile 1 are saved for profile 2 too");
  }else if(!strcmp(step,"share-b")){
   selectProfile(2);for(int k=0;k<4;k++){if(jbCurrent)jbCurrent->jtProximo=0;sync1();}
   char *f=dados_ler("seekr.txt");assert(f&&!strcmp(f,"seekr-share-key-0123456789abcdef"));free(f);
   {char file[600];snprintf(file,sizeof file,"%s/share-prov.txt",server);char *t=slurp(file);assert(t&&valor[AJ_POSTER_PROV]==atoi(t));free(t);}
+  assert(valor[AJ_FONTE_TEXTO]==3);
   pass("share: another TV on profile 2 receives the Seekr key and the poster service choice");
  }else if(!strcmp(step,"share-a2")){
   /* A received or unchanged key is never re-shared: no loop, no stale overwrite. */

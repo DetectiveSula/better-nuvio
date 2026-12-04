@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Από το πρόσθετο: αναπαράγει την πρώτη επιτρεπόμενη πηγή χωρίς κατάταξη ποιότητας ή επαναχρησιμοποίηση προηγούμενων επιλογών."),
   T("Do app", "Από την εφαρμογή"),
+  T("Do addon, título do Nuvio", "Κείμενο πρόσθετου, τίτλος Nuvio"),
   T("Do catálogo, quando ele já foi lido", "Από τον κατάλογο, όταν έχει διαβαστεί"),
   T("Do link", "Από τον σύνδεσμο"),
   T("Do seu jeito", "Με τον τρόπο σου"),
