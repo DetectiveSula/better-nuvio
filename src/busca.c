@@ -2161,7 +2161,11 @@ static void desenhaResultados(Uint32 agora) {
         buArte(art, posterprov_card_formato(ci->origem, ci->imdb, ci->tmdb, ci->tipo, url, ci->backdrop[0] != 0),
                22.0f, 1.0f);
         gfx_card_forcar_cover_atual = 0.0f;
-        gfx_veu_css(art, 2, 0.0f, 0.78f, 0.97f);
+        // The fade is a plain rectangle: from the corner radius on, plus a
+        // rounded black strip under its start, so the left corners stay round
+        // (owner, 4 Dec 2026: "is the left side rounded").
+        gfx_cor((GfxRect){ art.x, art.y, 44.0f, art.h }, 22.0f / art.h, 0, 0, 0, 0.97f);
+        gfx_veu_css((GfxRect){ art.x + 22.0f, art.y, art.w - 22.0f, art.h }, 2, 0.0f, 0.78f, 0.97f);
         if (f > 0.01f) {
           gfx_opacidade_grupo = grupo * entra * f;
           ajustes_ui_foco_linha(t, 22.0f);
