@@ -6512,7 +6512,9 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
           if(s->altura>0)snprintf(res,sizeof res,"%dp",s->altura);
           snprintf(titulo,sizeof titulo,"%s%s%s",res,service[0]?" ":"",service);
         } else {snprintf(titulo,sizeof titulo,"%s",t->titulo);if(cacheConfirmado(s))tituloCacheConfirmado(titulo,sizeof titulo);}
-        txt_desenhar_alpha(txt_linha_corta(TXT_AJ_TIT28,titulo,sel?250:235,sel?250:235,sel?248:233,255,lw),tx+indent,top,anim);
+        // One colour focused or not: a focus-only shade made a new text texture
+        // on every move (tests/fontes_formatter.sh: focus must reuse prewarmed text).
+        txt_desenhar_alpha(txt_linha_corta(TXT_AJ_TIT28,titulo,245,245,243,255,lw),tx+indent,top,anim);
         for(int k=0;k<t->nl;k++) {
           float ak=anim;
           if(k>=FOLHA_ADDON_FECHADA){if(abr<.02f)break;ak=anim*abr;}
