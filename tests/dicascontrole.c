@@ -15,6 +15,7 @@
 #include "novidades_cartao.h"
 #include "salvospainel.h"
 #include "spotlight.h"
+#include "tex_cache.h"
 #include <SDL2/SDL_image.h>
 #include <assert.h>
 
@@ -130,7 +131,8 @@ static void backdrop(void) {
 }
 
 static void frame(void) {
-  SDL_PumpEvents(); txt_novo_quadro(); gfx_novo_quadro();
+  SDL_PumpEvents(); txt_novo_quadro(); tex_novo_quadro(); tex_bombear(12); gfx_novo_quadro();
+  SDL_Delay(4);   // real time for the image loader's thread (icon files)
   ponteiro_quadro(SDL_GetTicks());
   glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0,0,width,height);
   glClearColor(.05f,.05f,.06f,1); glClear(GL_COLOR_BUFFER_BIT);
@@ -199,6 +201,8 @@ static void shots(const char *out) {
   glGenTextures(1,&tex); glGenFramebuffers(1,&fbo);
   assert(gfx_iniciar()); assert(txt_iniciar("deploy/app",1));
   ponteiro_iniciar(); gfx_icones_dir("deploy/app/art");
+  // The image loader, so icon files (the Samsung remote's keys) show in shots.
+  IMG_Init(IMG_INIT_PNG); tex_iniciar(96);
   catalogo();
   static const char *const modes[]={"android-gtv","webos","tizen","touch"};
   for (int m=0;m<4;m++) {
