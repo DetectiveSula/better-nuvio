@@ -1837,6 +1837,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Din extensie: redă prima sursă permisă, fără clasare după calitate sau reutilizarea alegerilor anterioare."),
   T("Do app", "Din aplicație"),
+  T("Do addon, título do Nuvio", "Textul addonului, titlu Nuvio"),
   T("Do catálogo, quando ele já foi lido", "Din catalog, după ce a fost citit"),
   T("Do link", "Din link"),
   T("Do seu jeito", "Cum vrei tu"),

@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "来自插件：播放第一个允许的片源，不按画质排序，也不重用之前的选择。"),
   T("Do app", "来自应用"),
+  T("Do addon, título do Nuvio", "插件文本，Nuvio 标题"),
   T("Do catálogo, quando ele já foi lido", "来自目录（已读取时）"),
   T("Do link", "来自链接"),
   T("Do seu jeito", "按你的方式"),

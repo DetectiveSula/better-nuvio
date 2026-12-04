@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "من الإضافة: يشغّل أول مصدر مسموح به دون ترتيب حسب الجودة أو إعادة استخدام الاختيارات السابقة."),
   T("Do app", "من التطبيق"),
+  T("Do addon, título do Nuvio", "نص الإضافة، عنوان Nuvio"),
   T("Do catálogo, quando ele já foi lido", "من الكتالوج، بعد قراءته"),
   T("Do link", "من الرابط"),
   T("Do seu jeito", "على طريقتك"),

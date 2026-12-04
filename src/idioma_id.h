@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Dari addon: memutar sumber pertama yang diizinkan tanpa peringkat kualitas atau menggunakan kembali pilihan sebelumnya."),
   T("Do app", "Dari aplikasi"),
+  T("Do addon, título do Nuvio", "Teks addon, judul Nuvio"),
   T("Do catálogo, quando ele já foi lido", "Dari katalog, setelah dibaca"),
   T("Do link", "Dari tautan"),
   T("Do seu jeito", "Caramu sendiri"),

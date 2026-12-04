@@ -1837,6 +1837,7 @@
   { "Do addon %s", "from %s" },
   { "Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "From the addon: plays the first allowed source without quality ranking or reusing previous choices." },
   { "Do app", "From the app" },
+  { "Do addon, título do Nuvio", "Addon text, Nuvio title" },
   { "Do catálogo, quando ele já foi lido", "From the catalog, once it has been read" },
   { "Do link", "From link" },
   { "Do seu jeito", "Your way" },

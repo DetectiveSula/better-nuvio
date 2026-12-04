@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Từ tiện ích: phát nguồn được phép đầu tiên mà không xếp hạng chất lượng hay dùng lại lựa chọn trước đó."),
   T("Do app", "Từ ứng dụng"),
+  T("Do addon, título do Nuvio", "Văn bản addon, tiêu đề Nuvio"),
   T("Do catálogo, quando ele já foi lido", "Từ danh mục, khi đã đọc xong"),
   T("Do link", "Từ liên kết"),
   T("Do seu jeito", "Theo cách của bạn"),

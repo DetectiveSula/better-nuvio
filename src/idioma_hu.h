@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "A kiegészítőből: az első engedélyezett forrást játssza le minőségi rangsorolás vagy korábbi választások újrafelhasználása nélkül."),
   T("Do app", "Az appból"),
+  T("Do addon, título do Nuvio", "Kiegészítő szövege, Nuvio-cím"),
   T("Do catálogo, quando ele já foi lido", "A katalógusból, ha már beolvasta"),
   T("Do link", "A linkből"),
   T("Do seu jeito", "A te módod"),

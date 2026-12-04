@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Fra tilføjelsen: afspiller den første tilladte kilde uden kvalitetsrangering eller genbrug af tidligere valg."),
   T("Do app", "Fra appen"),
+  T("Do addon, título do Nuvio", "Tilføjelsens tekst, Nuvio-titel"),
   T("Do catálogo, quando ele já foi lido", "Fra kataloget, når det er læst"),
   T("Do link", "Fra linket"),
   T("Do seu jeito", "På din måde"),

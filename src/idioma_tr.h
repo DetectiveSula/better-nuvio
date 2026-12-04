@@ -1838,6 +1838,7 @@
   T("Do addon %s", "from %s"),
   T("Do addon: toca a primeira fonte permitida, sem priorizar qualidade nem reutilizar escolhas anteriores.", "Eklentiden: kaliteye göre sıralamadan veya önceki seçimleri yeniden kullanmadan izin verilen ilk kaynağı oynatır."),
   T("Do app", "Uygulamadan"),
+  T("Do addon, título do Nuvio", "Eklenti metni, Nuvio başlığı"),
   T("Do catálogo, quando ele já foi lido", "Katalogdan, okunduğunda"),
   T("Do link", "Bağlantıdan"),
   T("Do seu jeito", "Kendi tarzınla"),
