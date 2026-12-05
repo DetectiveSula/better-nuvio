@@ -3926,6 +3926,9 @@ static const struct { const char *emoji, *icone; } EMOJI_ICONE[] = {
 };
 #define ADDON_PECAS 6
 typedef struct { int n; const char *ic[ADDON_PECAS]; char tx[ADDON_PECAS][96]; } LinhaAddon;
+// The addon's line as sent, before wrapping: room for the whole line (a
+// formatter's file name line runs past 96 bytes).
+typedef struct { int n; const char *ic[ADDON_PECAS]; char tx[ADDON_PECAS][256]; } LinhaAddonCru;
 static const char *emojiIcone(const char *p, size_t *len) {
   for (size_t k = 0; k < sizeof EMOJI_ICONE / sizeof EMOJI_ICONE[0]; k++) {
     size_t n = strlen(EMOJI_ICONE[k].emoji);
@@ -3939,7 +3942,7 @@ static const char *emojiIcone(const char *p, size_t *len) {
 // Uma linha crua do addon vira pecas "[icone] texto". O texto de cada peca
 // passa pelo limpador do #144 (versalete, subscrito, glifo que a fonte nao
 // tem) antes de ir para a tela, como o resto da folha.
-static void pecasAddon(const char *ini, size_t n, LinhaAddon *L) {
+static void pecasAddon(const char *ini, size_t n, LinhaAddonCru *L) {
   char cru[1024];
   const char *p, *ate;
   size_t len;
@@ -3962,7 +3965,7 @@ static void pecasAddon(const char *ini, size_t n, LinhaAddon *L) {
     p = q + k;
   }
 }
-static int linhasAddon(const Stream *s, LinhaAddon *out, int max) {
+static int linhasAddon(const Stream *s, LinhaAddonCru *out, int max) {
   const char *p = s->descricao;
   int nl = 0;
   while (*p && nl < max) {
@@ -4000,33 +4003,127 @@ static void tituloAddon(const Stream *s, char *buf, size_t tam) {
 // O texto cru nao muda com foco/altura; cada indice e limpo uma vez. Acrescentar
 // preserva as cartas prontas, trocar a lista libera tudo. Texturas continuam
 // no cache de text.c (nao guardar GLuint que o LRU pode despejar).
+// Movie/episode card: an addon line wider than the card wraps onto the next
+// line (word by word) instead of ending in "…". Up to FOLHA_ADDON_QUEBRADAS
+// lines after wrapping; the channel sheet keeps the raw lines (larg 0).
+#define FOLHA_ADDON_QUEBRADAS 8
 typedef struct {
   char titulo[96];
   int nl;
-  LinhaAddon linhas[FOLHA_ADDON_LINHAS];
+  float larg;   // wrap width these lines were built for (0 = not wrapped)
+  LinhaAddon linhas[FOLHA_ADDON_QUEBRADAS];
 } TextoAddon;
 static TextoAddon *textoAddon;
 static int textoAddonN, textoAddonCap;
+static float addonLargVod;   // description width of the VOD card, set by corpoFolha
 static void textoAddonLimpar(void) {
   free(textoAddon); textoAddon = NULL; textoAddonN = textoAddonCap = 0;
 }
+static float addonLargQuer(void) {
+  if (canalFolha) return 0;
+  return addonLargVod > 0 ? addonLargVod : FOLHA_W - FOLHA_PAD_E - FOLHA_PAD_D - 2 * FOLHA_TXT - 20;
+}
+// Same spacing the card draws with: icon 30, text then 18 before the next piece.
+static int addonPecaPor(LinhaAddon *L, const char *ic, const char *tx) {
+  if (L->n >= ADDON_PECAS) return 0;
+  L->ic[L->n] = ic;
+  snprintf(L->tx[L->n], sizeof L->tx[0], "%s", tx);
+  nv_aparar_separadores(L->tx[L->n]);
+  if (!ic && !L->tx[L->n][0]) return 1;
+  L->n++;
+  return 1;
+}
+static int quebrarAddon(const LinhaAddonCru *cru, int ncru, LinhaAddon *out, int max, float larg) {
+  int no = 0;
+  for (int k = 0; k < ncru && no < max; k++) {
+    LinhaAddon *L = &out[no]; L->n = 0;
+    float x = 0;
+    for (int pc = 0; pc < cru[k].n; pc++) {
+      const char *ic = cru[k].ic[pc];
+      char rest[256];
+      snprintf(rest, sizeof rest, "%s", cru[k].tx[pc]);
+      float iw = ic ? 30.0f : 0.0f, tw = rest[0] ? (float)txt_largura(TXT_PG_FIM, rest) : 0.0f;
+      if (x + iw + tw <= larg || (x == 0 && !rest[0])) {
+        addonPecaPor(L, ic, rest); x += iw + (rest[0] ? tw + 18.0f : 0.0f);
+        continue;
+      }
+      if (x > 0 && iw + tw <= larg) {
+        if (++no >= max) return no;
+        L = &out[no]; L->n = 0;
+        addonPecaPor(L, ic, rest); x = iw + tw + 18.0f;
+        continue;
+      }
+      // Too long for what is left: the words that fit stay, the rest goes below.
+      const char *r = rest;
+      while (*r) {
+        float disp = larg - x - (ic ? 30.0f : 0.0f);
+        char pre[256]; size_t corte = 0, corteSep = 0;
+        float wSep = 0;
+        for (size_t j = 1; r[j - 1]; j++) {
+          if (r[j] != ' ' && r[j] != 0) continue;
+          snprintf(pre, sizeof pre, "%.*s", (int)j, r);
+          float wj = (float)txt_largura(TXT_PG_FIM, pre);
+          if (wj > disp) break;
+          corte = j;
+          // Before a " | " the break keeps "1.36 GB" together.
+          if (r[j] == ' ' && r[j + 1] == '|') { corteSep = j; wSep = wj; }
+          if (!r[j]) break;
+        }
+        if (corteSep && corte != corteSep && r[corte] && wSep >= disp * 0.5f) corte = corteSep;
+        if (corte >= sizeof L->tx[0]) corte = sizeof L->tx[0] - 1;
+        if (!corte) {
+          if (x > 0) {   // nothing fits beside the earlier pieces: new line
+            if (++no >= max) return no;
+            L = &out[no]; L->n = 0; x = 0;
+            continue;
+          }
+          // One word wider than the card: it goes alone (the draw cuts it).
+          while (r[corte] && r[corte] != ' ') corte++;
+        }
+        snprintf(pre, sizeof pre, "%.*s", (int)corte, r);
+        int antes = L->n;
+        if (!addonPecaPor(L, ic, pre)) break;
+        if (L->n > antes) x += (ic ? 30.0f : 0.0f) + (float)txt_largura(TXT_PG_FIM, L->tx[L->n - 1]) + 18.0f;
+        ic = NULL;
+        r += corte;
+        while (*r == ' ') r++;
+        if (*r) {
+          if (++no >= max) return no;
+          L = &out[no]; L->n = 0; x = 0;
+        }
+      }
+    }
+    if (L->n) no++;
+  }
+  return no;
+}
+static void textoAddonMontar(TextoAddon *t, const Stream *s, float larg) {
+  LinhaAddonCru cru[FOLHA_ADDON_LINHAS];
+  int nc = linhasAddon(s, cru, FOLHA_ADDON_LINHAS);
+  if (larg > 60) t->nl = quebrarAddon(cru, nc, t->linhas, FOLHA_ADDON_QUEBRADAS, larg);
+  else {
+    for (int k = 0; k < nc; k++) {
+      t->linhas[k].n = cru[k].n;
+      for (int pc = 0; pc < cru[k].n; pc++) {
+        t->linhas[k].ic[pc] = cru[k].ic[pc];
+        snprintf(t->linhas[k].tx[pc], sizeof t->linhas[k].tx[pc], "%s", cru[k].tx[pc]);
+      }
+    }
+    t->nl = nc;
+  }
+  t->larg = larg;
+  tituloAddon(s, t->titulo, sizeof t->titulo);
+}
 static const TextoAddon *textoAddonDa(int i) {
   static TextoAddon reserva;
+  float larg = addonLargQuer();
   if (textoAddonCap < n) {
     TextoAddon *t = realloc(textoAddon, (size_t)n * sizeof *t);
-    if (!t) {
-      reserva.nl = linhasAddon(&lista[i], reserva.linhas, FOLHA_ADDON_LINHAS);
-      tituloAddon(&lista[i], reserva.titulo, sizeof reserva.titulo);
-      return &reserva;
-    }
+    if (!t) { textoAddonMontar(&reserva, &lista[i], larg); return &reserva; }
     textoAddon = t; textoAddonCap = n;
   }
-  while (textoAddonN <= i) {
-    TextoAddon *t = &textoAddon[textoAddonN];
-    t->nl = linhasAddon(&lista[textoAddonN], t->linhas, FOLHA_ADDON_LINHAS);
-    tituloAddon(&lista[textoAddonN], t->titulo, sizeof t->titulo);
-    textoAddonN++;
-  }
+  while (textoAddonN <= i) { textoAddonMontar(&textoAddon[textoAddonN], &lista[textoAddonN], larg); textoAddonN++; }
+  if (textoAddon[i].larg != larg) textoAddonMontar(&textoAddon[i], &lista[i], larg);
   return &textoAddon[i];
 }
 
@@ -6262,6 +6359,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
   float lx=x+FOLHA_PAD_E, rw=w-FOLHA_PAD_E-FOLHA_PAD_D;
   float tx=lx+FOLHA_TXT, tr=lx+rw-FOLHA_TXT;
   const float oy=folhaOY;
+  addonLargVod = tr - tx - 20;   // minus the copy indent, so every row wraps alike
   GfxRect ilhaR={x,0,w,NV_TELA_H};
   ajustes_acento(&ar,&ag,&ab);
   ai=(int)(ar*255.0f+.5f);
