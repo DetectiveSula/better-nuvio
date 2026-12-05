@@ -177,6 +177,19 @@ int main(int argc,char **argv) {
   setting(dir,0); montar(automaticaDaFolha());
   setting(dir,1); montar(automaticaDaFolha());
   cleans=cleanCalls; montar(automaticaDaFolha()); assert(cleanCalls==cleans);
+  // A description line wider than the card wraps onto the next line, word by
+  // word, instead of ending in "…"; every piece fits the card.
+  snprintf(fixtures[1].descricao,sizeof fixtures[1].descricao,
+    "The Hunger Games Sunrise on the Reaping (2026) | Multi | 1.36 GB | WEB-DL | H264 | EAC3 5.1 | English | French | German");
+  stream_definir_lista(fixtures,CARDS);
+  { const TextoAddon *w=textoAddonDa(1); float larg=addonLargQuer();
+    assert(w->nl>=2 && "long addon line wraps");
+    for(int k=0;k<w->nl;k++){ float x=0;
+      for(int pc=0;pc<w->linhas[k].n;pc++){ x+=(w->linhas[k].ic[pc]?30:0)+txt_largura(TXT_PG_FIM,w->linhas[k].tx[pc]); if(pc+1<w->linhas[k].n) x+=18; }
+      printf("wrap line %d (%.0f/%.0f): %s\n",k,x,larg,w->linhas[k].tx[0]);
+      assert(x<=larg+0.5f); }
+    assert(strncmp(w->linhas[1].tx[0],"|",1)!=0 && "no separator starts a wrapped line");
+    assert(strstr(w->linhas[w->nl-1].tx[0],"German") && "the whole line survives"); }
   puts("formatter cache: append, replacement and setting changes OK");
   pixels(dir);
   txt_encerrar(); stream_definir_lista(NULL,0);
