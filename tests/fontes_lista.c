@@ -12,6 +12,7 @@
 #include "streams.h"
 #include "nvtmp.h"
 #include "ajustes.h"
+#include "dados.h"
 #include "debrid.h"
 #include <assert.h>
 #include <stdio.h>
@@ -64,6 +65,10 @@ static void ajustes(const char *dir, int primeira, int qualidade) {
   assert(f);
   fprintf(f, "fonteAutoLocal %d\nqualidade %d\n", primeira, qualidade);
   fclose(f);
+  snprintf(caminho, sizeof caminho, "%s/fonteauto-1015.txt", dir);   // keep the chosen Automatic source
+  f = fopen(caminho, "w"); assert(f); fputs("1\n", f); fclose(f);
+  // The switch reads its marker from the data folder: this test's own, never ~/.nuvio.
+  if (strcmp(dados_dir(), dir)) { setenv("NUVIO_DADOS", dir, 1); dados_iniciar(dir); }
   ajustes_dir(dir);
   assert(ajustes_fonte_primeira() == primeira);
 }

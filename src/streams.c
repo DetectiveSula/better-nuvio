@@ -3560,11 +3560,8 @@ static int automaticoPrimeira(void) {
   return r;
 }
 // A que a folha marca como automatica: a do modo em vigor.
-// With the list in the addon's order the label goes on the addon's first
-// playable source (owner, 05 Dec 2026), not on a card halfway down.
 static int automaticoDaFolhaModoCalcular(void) {
-  return !canalFolha && (ajustes_fonte_primeira() || ajustes_fonte_ordem_addon())
-         ? automaticoPrimeira() : automaticoCom(!canalFolha);
+  return !canalFolha && ajustes_fonte_primeira() ? automaticoPrimeira() : automaticoCom(!canalFolha);
 }
 
 
@@ -4734,7 +4731,8 @@ static void montarBase(int automatica) {
     // so a ordem e a do addon.
     // Exactly the addon's order, as regular Nuvio (NuvioTV) lists it: no
     // remembered source pinned on top, uncached ones not moved to the end.
-    // "Best for this TV" is the addon's first (automaticoDaFolhaModoCalcular).
+    // "Best for this TV" follows autoplay: the addon's first with Automatic
+    // source "First in list" (the default since 05 Dec 2026).
     fitAtualizar();
     memset(secN, 0, sizeof secN);
     nOrdem = 0;

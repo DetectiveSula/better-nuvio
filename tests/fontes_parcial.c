@@ -108,6 +108,8 @@ static void ajustes(const char *dir, int primeira) {
   f = fopen(cam, "w"); assert(f); fputs("1\n", f); fclose(f);
   snprintf(cam, sizeof cam, "%s/fonteordem-1015.txt", dir);   // and the 05 Dec one
   f = fopen(cam, "w"); assert(f); fputs("1\n", f); fclose(f);
+  snprintf(cam, sizeof cam, "%s/fonteauto-1015.txt", dir);
+  f = fopen(cam, "w"); assert(f); fputs("1\n", f); fclose(f);
   if (strcmp(dados_dir(), dir)) dados_iniciar(dir);   // the switch reads its marker here
   ajustes_dir(dir);
 }

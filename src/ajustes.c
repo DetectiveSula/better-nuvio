@@ -5426,6 +5426,9 @@ void ajustes_dir(const char *dir) {
     } }
   // The profile in use when this version first opens: the same once-only move
   // to "From the addon" that ajustes_perfil_restaurar gives every other profile.
+  // Automatic source (one per TV) moves with it to "First in list" (owner,
+  // 05 Dec 2026): autoplay plays the addon's first source, the one the list
+  // labels "Best for this TV". A later choice of either is kept.
   { char *m = dados_ler("fonteordem-1015.txt");
     if (m) free(m);
     else {
@@ -5436,6 +5439,14 @@ void ajustes_dir(const char *dir) {
         char marca[48]; snprintf(marca, sizeof marca, "fonteordem-1015-p%d.txt", perfis_ativo());
         dados_gravar(marca, "1\n");
       }
+      gravar();
+    } }
+  { char *m = dados_ler("fonteauto-1015.txt");
+    if (m) free(m);
+    else {
+      if (valor[AJ_FONTE_AUTO] != 1) printf("[ajustes] fonte automatica -> primeira da lista (troca unica)\n");
+      valor[AJ_FONTE_AUTO] = 1;
+      dados_gravar("fonteauto-1015.txt", "1\n");
       gravar();
     } }
   // MIGRACAO UNICA (2.0.6, dono 19/10/2026): "Ampliar interface" de fabrica
