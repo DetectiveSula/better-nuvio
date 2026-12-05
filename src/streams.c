@@ -3560,8 +3560,11 @@ static int automaticoPrimeira(void) {
   return r;
 }
 // A que a folha marca como automatica: a do modo em vigor.
+// With the list in the addon's order the label goes on the addon's first
+// playable source (owner, 05 Dec 2026), not on a card halfway down.
 static int automaticoDaFolhaModoCalcular(void) {
-  return !canalFolha && ajustes_fonte_primeira() ? automaticoPrimeira() : automaticoCom(!canalFolha);
+  return !canalFolha && (ajustes_fonte_primeira() || ajustes_fonte_ordem_addon())
+         ? automaticoPrimeira() : automaticoCom(!canalFolha);
 }
 
 
@@ -4723,19 +4726,21 @@ static void montarBase(int automatica) {
     }
     free(data);free(selected);free(eligible);
   }
-  // #400/#402: ordem do addon, com negativas de cache conhecidas no fim.
+  // #400/#402: ordem do addon, exatamente como veio.
   // Rebuilt only when the source data or settings change.
   if (ordemDoAddon() || ajustes_fonte_ordem_addon()) {
     // A classificacao do StreamFit (avisos "Acima da conexao") e o
     // enriquecimento de canal (grupoRes -> stream_canal_enriquecer) continuam;
     // so a ordem e a do addon.
+    // Exactly the addon's order, as regular Nuvio (NuvioTV) lists it: no
+    // remembered source pinned on top, uncached ones not moved to the end.
+    // "Best for this TV" is the addon's first (automaticoDaFolhaModoCalcular).
     fitAtualizar();
     memset(secN, 0, sizeof secN);
     nOrdem = 0;
-    if (saved >= 0) porLinha(saved, &y, automatica);
-    for (int fora = 0; fora < (ordemDoAddon() ? 1 : 2); fora++) for (k = 0; k < n; k++) {
+    for (k = 0; k < n; k++) {
       i = ORD(k);
-      if (i == saved || !passaFiltro(i) || (!ordemDoAddon() && !!streamForaCache(&lista[i]) != fora)) continue;
+      if (!passaFiltro(i)) continue;
       (void)grupoRes(&lista[i]);
       porLinha(i, &y, automatica);
     }
