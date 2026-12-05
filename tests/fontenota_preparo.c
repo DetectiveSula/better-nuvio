@@ -1,5 +1,6 @@
 // Exercise the real preparation callback and fingerprint without resolving URLs.
 #include "../src/streams.c"
+#include "dados.h"
 #include <assert.h>
 #include <unistd.h>
 
@@ -16,6 +17,9 @@ static void configure(int first, int priority) {
   fprintf(f, "fonteAutoLocal %d\nfontePrioridadeLocal %d\nfonteIdiomaAudioLocal %d\n",
           first, priority, 1);
   fclose(f);
+  snprintf(path, sizeof path, "%s/fonteauto-1015.txt", getenv("NUVIO_DADOS"));   // keep the chosen Automatic source
+  f = fopen(path, "w"); assert(f); fputs("1\n", f); fclose(f);
+  if (strcmp(dados_dir(), getenv("NUVIO_DADOS"))) dados_iniciar(getenv("NUVIO_DADOS"));   // the switch reads its marker here
   ajustes_dir(getenv("NUVIO_DADOS"));
   assert(ajustes_fonte_primeira() == first);
   assert(ajustes_fonte_prioridade() == priority);
