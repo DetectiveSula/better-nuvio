@@ -5424,6 +5424,20 @@ void ajustes_dir(const char *dir) {
       dados_gravar("fontes-1013.txt", "1\n");
       gravar();
     } }
+  // The profile in use when this version first opens: the same once-only move
+  // to "From the addon" that ajustes_perfil_restaurar gives every other profile.
+  { char *m = dados_ler("fonteordem-1015.txt");
+    if (m) free(m);
+    else {
+      if (valor[AJ_FONTE_ORDEM_ADDON] != 1) printf("[ajustes] ordem das fontes -> do addon (troca unica)\n");
+      valor[AJ_FONTE_ORDEM_ADDON] = 1;
+      dados_gravar("fonteordem-1015.txt", "1\n");
+      if (perfis_ativo() > 0) {
+        char marca[48]; snprintf(marca, sizeof marca, "fonteordem-1015-p%d.txt", perfis_ativo());
+        dados_gravar(marca, "1\n");
+      }
+      gravar();
+    } }
   // MIGRACAO UNICA (2.0.6, dono 19/10/2026): "Ampliar interface" de fabrica
   // virou App (4K) em vez de TV. Quem nunca tocou nesta opcao recebe o novo
   // padrao uma so vez; quem ja tinha gravado sua escolha (explicitamente TV)
@@ -6665,6 +6679,17 @@ int ajustes_perfil_restaurar(int perfil) {
     else {
       if (v[AJ_QUALIDADE] != 0) printf("[ajustes] perfil %d: qualidade maxima -> Automatica (troca unica da 1.0.13)\n", perfil);
       v[AJ_QUALIDADE] = 0; tem[AJ_QUALIDADE] = 1;
+      dados_gravar(marca, "1\n");
+    } }
+  // SOURCE ORDER "FROM THE ADDON" ON EVERY PROFILE (owner, 05 Dec 2026): the
+  // list matches regular Nuvio. Each profile on each TV moves once; a later
+  // "By quality" choice is kept.
+  { char marca[48], *m;
+    snprintf(marca, sizeof marca, "fonteordem-1015-p%d.txt", perfil);
+    if ((m = dados_ler(marca))) free(m);
+    else {
+      if (v[AJ_FONTE_ORDEM_ADDON] != 1) printf("[ajustes] perfil %d: ordem das fontes -> do addon (troca unica)\n", perfil);
+      v[AJ_FONTE_ORDEM_ADDON] = 1; tem[AJ_FONTE_ORDEM_ADDON] = 1;
       dados_gravar(marca, "1\n");
     } }
   char nome[32], *texto;

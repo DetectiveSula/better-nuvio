@@ -101,8 +101,8 @@ int main(void) {
   stream_definir_lista(a, 4); free(a);
   atualizarProvedores(); melhorFolha = -1;
   // Modo Nuvio: fora do cache no fim do PROPRIO grupo de resolucao (38f3dd35);
-  // modo Do addon: no fim da lista inteira.
-  const int mistaQ[] = {0,2,3,1}, mistaA[] = {1,2,3,0};
+  // modo Do addon: exatamente a ordem do addon, como o Nuvio normal (NuvioTV).
+  const int mistaQ[] = {0,2,3,1}, mistaA[] = {0,1,2,3};
   modo = 0; conferir(mistaQ, 4);
   melhorFolha = 0; conferir(mistaQ, 4); // nem a promocao pode ressuscita-la
   modo = 1; conferir(mistaA, 4);
