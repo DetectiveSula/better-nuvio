@@ -9,6 +9,7 @@
 #include <strings.h>
 #include <limits.h>
 #include <math.h>
+#include "debridfatos.inc"
 
 // Addons tambem mandam numeros como strings. Evita conversao indefinida de
 // infinito ou expoentes enormes a int/long, preservando tamanho desconhecido.
@@ -184,6 +185,98 @@ static uint64_t bytesTextoFiltro(const char *texto) {
     }
   }
   return 0;
+}
+
+// The facts NuvioTV's DirectDebridStreamFilter reads, from the same fields it
+// reads them (Stream name/title/description/quality, clientResolve and its
+// stream.raw / stream.raw.parsed). streams.c sorts with them (debridpref.inc).
+static int drListaTextos(const char *obj, const char *fim, const char *nome,
+                         char buf[][64], const char **out, int cap, int *existe) {
+  const char *v = obj ? valorRaiz(obj, fim, nome) : NULL, *e, *fe;
+  int n = 0;
+  *existe = v && *v == '[';
+  if (!*existe) return 0;
+  const char *lim = js_fim(v);
+  if (!lim) return 0;
+  for (const char *p = v + 1; n < cap; p = fe) {
+    while (p < lim && (isspace((unsigned char)*p) || *p == ',')) p++;
+    if (p >= lim || *p == ']') break;
+    e = p;
+    if (*e == '"') {
+      for (fe = e + 1; fe < lim && *fe != '"'; fe++) if (*fe == '\\' && fe + 1 < lim) fe++;
+      if (fe >= lim) break;
+      fe++;
+      if (js_cadeia(e, buf[n], 64)) { out[n] = buf[n]; n++; }
+    } else if (*e == '{' || *e == '[') {
+      fe = js_fim(e);
+      if (!fe) break;
+    } else {
+      for (fe = e; fe < lim && *fe != ',' && *fe != ']'; fe++) {}
+    }
+  }
+  return n;
+}
+
+static long long drNumeroRaiz(const char *obj, const char *fim, const char *nome) {
+  const char *v = obj ? valorRaiz(obj, fim, nome) : NULL;
+  if (!v || !(isdigit((unsigned char)*v))) return -1;
+  double d = strtod(v, NULL);
+  return isfinite(d) && d >= 0 && d < 9e18 ? (long long)d : -1;
+}
+
+static void metadadosDebrid(const char *obj, const char *fim, const char *nome,
+                            const char *descricao, const char *titulo, Stream *s) {
+  const char *cr = objetoRaiz(obj, fim, "clientResolve");
+  const char *crf = cr ? js_fim(cr) : NULL;
+  memset(&s->dr, 0, sizeof s->dr);
+  s->dr.tamanho = -1;
+  // Only cached debrid sources are sorted by the preferences (NuvioTV's
+  // isDirectDebrid); every other source keeps the add-on's order, so the
+  // text work below is skipped for them.
+  { char tipo[32], serv[32];
+    const char *v = cr ? valorRaiz(cr, crf, "isCached") : NULL;
+    if (!cr || !textoRaiz(cr, crf, "type", tipo, sizeof tipo) || strcasecmp(tipo, "debrid") ||
+        !textoRaiz(cr, crf, "service", serv, sizeof serv) || !drServico(serv) ||
+        !v || crf - v < 4 || memcmp(v, "true", 4)) return; }
+  const char *st = cr ? objetoRaiz(cr, crf, "stream") : NULL;
+  const char *raw = st ? objetoRaiz(st, js_fim(st), "raw") : NULL;
+  const char *rawf = raw ? js_fim(raw) : NULL;
+  const char *parsed = raw ? objetoRaiz(raw, rawf, "parsed") : NULL;
+  const char *pf = parsed ? js_fim(parsed) : NULL;
+  const char *bh = objetoRaiz(obj, fim, "behaviorHints");
+  char crTor[512], crArq[512], rawTor[512], rawArq[512], qual[128];
+  char pRes[64], pQual[64], pCodec[64], pGrupo[64], pTitulo[256], crTit[256], crTipo[32], crServ[32];
+  char hdr[DR_LISTA_MAX][64], aud[DR_LISTA_MAX][64], can[DR_LISTA_MAX][64], lin[DR_LISTA_MAX][64];
+  DebridTextos t;
+  memset(&t, 0, sizeof t);
+#define DR_TXT(o, f, k, b) ((o) && textoRaiz((o), (f), (k), (b), sizeof (b)) ? (const char *)(b) : NULL)
+  t.textos[0] = nome && *nome ? nome : (s->rotulo[0] ? s->rotulo : NULL);
+  t.textos[1] = titulo && *titulo ? titulo : NULL;
+  t.textos[2] = descricao && *descricao ? descricao : NULL;
+  t.textos[3] = DR_TXT(obj, fim, "quality", qual);
+  t.textos[4] = DR_TXT(cr, crf, "torrentName", crTor);
+  t.textos[5] = DR_TXT(cr, crf, "filename", crArq);
+  t.textos[6] = DR_TXT(raw, rawf, "torrentName", rawTor);
+  t.textos[7] = DR_TXT(raw, rawf, "filename", rawArq);
+  t.pRes = DR_TXT(parsed, pf, "resolution", pRes);
+  t.pQual = DR_TXT(parsed, pf, "quality", pQual);
+  t.pCodec = DR_TXT(parsed, pf, "codec", pCodec);
+  t.pGrupo = DR_TXT(parsed, pf, "group", pGrupo);
+  t.pTitulo = DR_TXT(parsed, pf, "parsedTitle", pTitulo);
+  t.crTitulo = DR_TXT(cr, crf, "title", crTit);
+  t.crTipo = DR_TXT(cr, crf, "type", crTipo);
+  t.crServico = DR_TXT(cr, crf, "service", crServ);
+#undef DR_TXT
+  int existe;
+  t.nHdr = drListaTextos(parsed, pf, "hdr", hdr, t.pHdr, DR_LISTA_MAX, &t.temHdr);
+  t.nAudio = drListaTextos(parsed, pf, "audio", aud, t.pAudio, DR_LISTA_MAX, &t.temAudio);
+  t.nCanais = drListaTextos(parsed, pf, "channels", can, t.pCanais, DR_LISTA_MAX, &existe);
+  t.nLinguas = drListaTextos(parsed, pf, "languages", lin, t.pLinguas, DR_LISTA_MAX, &existe);
+  { const char *v = cr ? valorRaiz(cr, crf, "isCached") : NULL;
+    t.crEmCache = v && crf - v >= 4 && !memcmp(v, "true", 4); }
+  t.tamanho = drNumeroRaiz(raw, rawf, "size");
+  if (t.tamanho < 0) t.tamanho = drNumeroRaiz(bh, bh ? js_fim(bh) : NULL, "videoSize");
+  debridFatosCalcular(&s->dr, &t);
 }
 
 static void metadadosFiltro(const char *obj, const char *fim, const char *nome,
@@ -1125,6 +1218,7 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       s.cacheNegado = cache < 0;
       metadadosFaixas(p, fim, &s);
       metadadosFiltro(p, fim, nomeFonte, s.descricao, titulo, &s);
+      metadadosDebrid(p, fim, nomeFonte, s.descricao, titulo, &s);
       // behaviorHints.bingeGroup — ANCORADO NO OBJETO, e nao procurado solto.
       //
       // Duas coisas separadas, e as duas custam uma linha:

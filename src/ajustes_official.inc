@@ -174,6 +174,36 @@ static void aj6LogWaiting(void){
  unsigned char waiting[AJ6_N];int n=0;for(size_t i=0;i<AJ6_N;i++){waiting[i]=(unsigned char)(aj6State[i].pending!=0);n+=waiting[i];}
  if(n&&!aj6Allowed())aj6Log("pendentes com uploads J6 desligados",waiting,aj6Profile);
 }
+/* Regular Nuvio's TorBox stream preferences (features.debrid_settings) are
+ * not a Nuvio+ setting: the sources sheet reads the whole object to sort the
+ * add-on's cached debrid sources as NuvioTV does (debridpref.inc). Kept per
+ * profile in debrid-prefs-p<N>.txt; the blob never carries the API keys. */
+static pthread_mutex_t ajDebridLock=PTHREAD_MUTEX_INITIALIZER;
+static char *ajDebridCache;static int ajDebridPerfil=-1;
+static void ajDebridNome(int perfil,char *n,size_t cap){snprintf(n,cap,"debrid-prefs-p%d.txt",perfil);}
+static void ajDebridGuardar(const char *json,int perfil){
+ const char *features,*fe,*a,*b;char nome[48];
+ if(!ajJsonGet(json,json+strlen(json),"features",&features,&fe)||*features!='{')return;
+ if(!ajJsonGet(features,fe,"debrid_settings",&a,&b)||*a!='{')return;
+ char *obj=strndup(a,(size_t)(b-a));if(!obj)return;
+ ajDebridNome(perfil,nome,sizeof nome);
+ pthread_mutex_lock(&ajDebridLock);
+ char *antes=ajDebridPerfil==perfil&&ajDebridCache?strdup(ajDebridCache):dados_ler(nome);
+ if(!antes||strcmp(antes,obj)){
+  if(dados_gravar(nome,obj))printf("[ajustes-oficial] perfil %d: preferencias de debrid da conta (%zu bytes)\n",perfil,strlen(obj));
+ }
+ free(antes);
+ if(ajDebridPerfil==perfil){free(ajDebridCache);ajDebridCache=obj;obj=NULL;}
+ pthread_mutex_unlock(&ajDebridLock);free(obj);
+}
+char *ajustes_debrid_preferencias(void){
+ if(!sessao_logada())return NULL;
+ int perfil=perfis_ativo();char nome[48],*r;
+ pthread_mutex_lock(&ajDebridLock);
+ if(ajDebridPerfil!=perfil){free(ajDebridCache);ajDebridNome(perfil,nome,sizeof nome);ajDebridCache=dados_ler(nome);ajDebridPerfil=perfil;}
+ r=ajDebridCache?strdup(ajDebridCache):NULL;
+ pthread_mutex_unlock(&ajDebridLock);return r;
+}
 static int aj6Apply(const char *json){
  int changed=0;unsigned char applied[AJ6_N]={0},invalid[AJ6_N]={0};int received=0;pthread_mutex_lock(&aj6Lock);
  if(aj6Current())for(size_t i=0;i<AJ6_N;i++){int remote,status=aj6Remote(json,i,&remote);if(status==-2)invalid[i]=1;if(status!=1)continue;received++;Aj6Field *s=&aj6State[i];
@@ -184,6 +214,7 @@ static int aj6Apply(const char *json){
   if(valor[aj6Map[i].op]!=remote){valor[aj6Map[i].op]=remote;aj6Effects(aj6Map[i].op);changed++;applied[i]=1;}
  }
  AJT_MARCA("oficial-campos");
+ if(aj6Current())ajDebridGuardar(json,aj6Profile);
  if(aj6Current()){aj6Save(aj6Owner,aj6Profile,aj6State);AJT_MARCA("oficial-salvar");printf("[ajustes-oficial] perfil %d: %d/%d campo(s) recebidos\n",aj6Profile,received,(int)AJ6_N);aj6Log("aplicados",applied,aj6Profile);aj6Log("invalidos (mantidos)",invalid,aj6Profile);aj6LogWaiting();}
  pthread_mutex_unlock(&aj6Lock);return changed;
 }

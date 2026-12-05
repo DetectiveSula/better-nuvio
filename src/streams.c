@@ -44,6 +44,28 @@ static int streamResolverServicoCache(int provider,const char *hash,int file,cha
 #include <stdlib.h>
 #include <math.h>
 #include "addons.h"
+#include "debridpref.inc"
+
+// Tests that link streams.c without ajustes.c get no account preferences.
+__attribute__((weak)) char *ajustes_debrid_preferencias(void) { return NULL; }
+static const DebridFatos *drFatosStream(const Stream *s) { return &s->dr; }
+DEBRID_PREFS_APLICAR(debridAplicarStreams, Stream, drFatosStream)
+
+// The account's TorBox stream preferences, as regular Nuvio applies them to
+// one add-on's sources (debridpref.inc). The add-on order branch, "Best for
+// this TV" and autoplay then follow the same list NuvioTV shows.
+static int debridPreferenciasAplicar(Stream *v, int k) {
+  char *feat = ajustes_debrid_preferencias();
+  DebridPrefs p;
+  int tirados = 0, antes = k;
+  if (!feat) return k;
+  if (debridPrefsLer(&p, feat)) k = debridAplicarStreams(&p, v, k, &tirados);
+  free(feat);
+  if (p.ativo && k > 0 && (tirados || antes > 1))
+    printf("[fonte] preferencias de debrid da conta: %d de %d de %s (ordem %d criterio(s)); primeira: %.60s\n",
+           k, antes, v[0].provedor, p.nOrdem, v[0].rotulo);
+  return k;
+}
 #include "marco.h"
 #include "debrid.h"
 #include "perfisessao.h"
@@ -755,6 +777,19 @@ void stream_definir_lista_idade(const Stream *l, int qtd, Uint32 idade) {
     // #505: tambem o notWebReady, que pede P2P — a folha vazia tem de dizer
     // "ligue o P2P", nunca fingir que o addon nao mandou nada.
     if (!fonteOferecida(&l[i])) contarDescartada(&l[i]);
+  // A whole list (cache, prefetch, plugin re-publish) gets the account's
+  // TorBox preferences too, one add-on at a time as regular Nuvio does.
+  if (nova && k > 1) {
+    int de = 0, para = 0;
+    while (de < k) {
+      int fim = de + 1;
+      while (fim < k && !strcmp(nova[fim].provedor, nova[de].provedor)) fim++;
+      int m = debridPreferenciasAplicar(nova + de, fim - de);
+      if (para != de) memmove(nova + para, nova + de, sizeof(Stream) * (size_t)m);
+      para += m; de = fim;
+    }
+    k = para;
+  }
   for (i = 0; i < k && nova; i++) { nova[i].selosPacoteVer = 0; filtroCompletar(&nova[i]); filtroEscopo(&nova[i]); }   // os selos saem do fio de fundo (selosAgendar)
   pthread_mutex_lock(&verTrava);
   free(lista); lista = nova; n = nova ? k : 0; atual = -1;
@@ -824,6 +859,8 @@ void stream_lista_acrescentar(const Stream *l, int qtd, int ordemAddon) {
   if (qtd - k) printf("[fonte] %d fontes indisponiveis descartadas\n", qtd - k);
   for (i = 0; i < qtd; i++)
     if (!fonteOferecida(&l[i])) contarDescartada(&l[i]);   // #505: idem
+  if (!k) { free(nova); return; }
+  k = debridPreferenciasAplicar(nova, k);
   if (!k) { free(nova); return; }
   for (i = 0; i < k; i++) { nova[i].selosPacoteVer = 0; filtroCompletar(&nova[i]); filtroEscopo(&nova[i]); }
   // O CARTAO EM FOCO E O QUE FICA PARADO. Guardado pelo indice da lista (que
@@ -4816,6 +4853,9 @@ static void montarLimpo(int automatic) {
   }
   int total=nOrdem;
   // Promote only the actual eligible recommendation, after hard filters.
+  // Never in the add-on's order: regular Nuvio lists it exactly as sent, and
+  // the label already sits on the first source autoplay would use.
+  if(!(ordemDoAddon()||ajustes_fonte_ordem_addon()))
   for(int k=0;k<total;k++)if(ordem[k]==folhaAuto){int v=ordem[k];memmove(ordem+1,ordem,k*sizeof(int));ordem[0]=v;break;}
   memcpy(dupRows,ordem,total*sizeof(int));
   for(int k=0;k<n;k++){dupRoot[k]=-1;dupCount[k]=0;}
@@ -5090,8 +5130,10 @@ void stream_folha_abrir(void) {
   excl = nAutomaticasExcluidas;
   pthread_mutex_unlock(&autoExclTrava);
   printf("[fonte] folha: %d de %d na lista (%d addon(s); %d torrent(s) sem debrid "
-         "descartado(s); %d ja recusada(s) pelo automatico, continuam na folha)\n",
-         nFiltrados(), n, nProvedores - 1, descartadosSemDebrid, excl);
+         "descartado(s); %d ja recusada(s) pelo automatico, continuam na folha; automatica: %s, ordem: %s)\n",
+         nFiltrados(), n, nProvedores - 1, descartadosSemDebrid, excl,
+         ajustes_fonte_primeira() ? "primeira da lista" : "melhor fonte",
+         ordemDoAddon() || ajustes_fonte_ordem_addon() ? "do addon" : "por qualidade");
   int conhecidos = 0, pesados = 0, diag = 0, pass = 0;
   for (int i = 0; i < fitN; i++) {
     conhecidos += fitClasses[i] != SF_DESCONHECIDA;

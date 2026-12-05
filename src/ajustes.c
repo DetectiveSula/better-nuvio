@@ -3021,7 +3021,12 @@ int ajustes_proximo_contagem(void)    { int n = valor[AJ_PROXIMO_CONTAGEM]; retu
 int ajustes_pular_creditos(void)      { return lig(AJ_PULAR_CREDITOS); }
 int ajustes_medidor_desempenho(void)  { return valor[AJ_MEDIDOR]; }
 int ajustes_fonte_manual(void)        { return lig(AJ_FONTE_MANUAL); }
-int ajustes_fonte_primeira(void)      { return ajustes_fonte_prioridade() == 3 || valor[AJ_FONTE_AUTO] == 1; }
+// "From the addon" source order also means "First in list" (owner, 05 Dec
+// 2026): the first source in the list is "Best for this TV" and the one
+// autoplay plays, as in regular Nuvio. Automatic source is a per-TV value the
+// device sync can bring back as "Best source", which labelled (and played)
+// Nuvio+'s biggest-file pick under an add-on-ordered list.
+int ajustes_fonte_primeira(void)      { return ajustes_fonte_prioridade() == 3 || valor[AJ_FONTE_AUTO] == 1 || valor[AJ_FONTE_ORDEM_ADDON] == 1; }
 int ajustes_fonte_prioridade(void) { int v = valor[AJ_FONTE_PRIORIDADE]; return v < 0 || v > 3 ? 0 : v; }
 int ajustes_enquetes(void)         { return lig(AJ_ENQUETES); }
 int ajustes_busca_cinemeta(void)   { return lig(AJ_BUSCA_CINEMETA); }
@@ -7866,6 +7871,7 @@ static int inativa(int op) {
   if(op==AJ_RESOLVE_LINKS)return !resolver_politica_mascara();
   if(op>=AJ_RESOLVE_PROVIDER&&op<=AJ_RESOLVE_LIMIT)
     return !ajustes_resolver_ativo()||(op==AJ_RESOLVE_LIMIT&&!valor[AJ_RESOLVE_LIMIT]);
+  if (op == AJ_FONTE_AUTO && valor[AJ_FONTE_ORDEM_ADDON] == 1) return 1;
   if (ajustes_fonte_prioridade() == 3 &&
       (op == AJ_FONTE_AUTO || op == AJ_FONTE_GRUPO || op == AJ_FONTE_GRUPO_SESSOES || op == AJ_LINK_REUSAR || op == AJ_LINK_PRAZO)) return 1;
   switch (op) {
@@ -10768,7 +10774,7 @@ static const char *textoValor(int op) {
   if(op==AJ_RESOLVE_PREPARE)return valor[AJ_RESOLVE_LIMIT]>0?"On":"Off";
   if(op==AJ_RESOLVE_PROVIDER){int p=ajustes_resolver_provedor();return p<0?"No eligible provider":debrid_servico_nome(p);}
   if (ajFonte(op)) return ajFonteNome(op, ajFonteAtual(op));
-  if (op == AJ_FONTE_AUTO && ajustes_fonte_prioridade() == 3) return i18n("Primeira da lista");
+  if (op == AJ_FONTE_AUTO && (ajustes_fonte_prioridade() == 3 || valor[AJ_FONTE_ORDEM_ADDON] == 1)) return i18n("Primeira da lista");
   if(op==AJ_GUIA_CATEGORIAS)return i18n("Abrir");
   // Fora de 1080p/720p a linha mostra o valor EFETIVO, nao o gravado.
   if (op == AJ_AMPLIAR_UI && valor[op] != 2 && !ampliarUiVale()) return "Pela TV";

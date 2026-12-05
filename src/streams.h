@@ -17,6 +17,7 @@
 #include "mediaurl.h"
 #include "fontefalha.h"
 #include "fontefiltro.h"
+#include "debridfatos.h"
 
 // A lista cresce conforme a resposta dos addons; a UI virtualiza as linhas.
 
@@ -147,6 +148,9 @@ typedef struct Stream {
   // manda resolver no debrid local). So a lista de arquivos da fonte
   // (partes.h) le este: e um dos tres jeitos de achar o item no TorBox.
   char hashTorrent[48];
+  // What regular Nuvio reads from this source to apply the account's TorBox
+  // stream preferences (debridfatos.inc, filled by the parser).
+  DebridFatos dr;
 } Stream;
 
 // Parser sem rede: o chamador libera *saida. Retorna -1 se a alocacao falhar.

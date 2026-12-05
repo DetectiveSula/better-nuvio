@@ -186,6 +186,10 @@ int ajustes_fonte_manual(void);
 int ajustes_fonte_primeira(void);
 // #400: ordem visual do addon, local; nao altera autoplay.
 int ajustes_fonte_ordem_addon(void);
+// The account's features.debrid_settings object (regular Nuvio's TorBox
+// stream preferences) for the active profile, as the last profile settings
+// pull brought it. malloc'd copy (free by the caller); NULL without one.
+char *ajustes_debrid_preferencias(void);
 // 1 = a folha de Fontes mostra o nome e a descricao do addon como vieram.
 int ajustes_fonte_texto_addon(void);
 int ajustes_fonte_texto_titulo_nuvio(void);
