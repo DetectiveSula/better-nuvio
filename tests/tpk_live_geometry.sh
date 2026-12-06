@@ -68,8 +68,6 @@ PY
 cc -std=c11 "$work/check.c" -o "$work/check"
 "$work/check"
 cat > "$work/stubs.c" <<'C'
-int ajustes_audio_offset_ms(void) { return 0; }
-void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
 int debrid_tb_link(int usenet,int id,int file,char *url,unsigned n) {
   (void)usenet; (void)id; (void)file; (void)url; (void)n; return 0;
 }

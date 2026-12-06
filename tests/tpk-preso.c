@@ -11,6 +11,7 @@ int debrid_tb_link(int usenet, int item, int file, char *dst, unsigned n) {
 }
 int ajustes_audio_offset_ms(void) { return 0; }
 void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
+void dts_remux_set_any_audio(int on) { (void)on; }
 const char *i18n(const char *s) { return s; }
 const char *ling_nome(const char *s) { return s; }
 const char *ling_audio(void) { return ""; }

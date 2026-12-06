@@ -90,6 +90,14 @@ namespace NuvioTpk
         // DTS conversion (X-Nuvio-Prebuffer from src/video_tpk.c): only in IDLE, before Prepare.
         [DllImport("libcapi-media-player.so.0")] static extern int player_set_streaming_buffering_time(IntPtr p, int preMs, int reMs);
         [DllImport("libcapi-media-player.so.0")] static extern int player_get_streaming_buffering_time(IntPtr p, out int preMs, out int reMs);
+        // SOFTWARE VIDEO DECODER (dono, 06/12/2026): a 1080p H.264 with 16 reference
+        // frames is refused by the hardware decoder setup (0xfe6c0031) that AVPlay
+        // plays on the same TV. player_codec_type_e: 0 = HW, 1 = SW (TizenFX
+        // CodecType). Tizen 6+: per-stream call; 5.5: the older one with
+        // player_stream_type_e (2 = video). Idle state, before Prepare.
+        [DllImport("libcapi-media-player.so.0")] static extern int player_set_video_codec_type(IntPtr p, int tipo);
+        [DllImport("libcapi-media-player.so.0")] static extern int player_get_video_codec_type(IntPtr p, out int tipo);
+        [DllImport("libcapi-media-player.so.0")] static extern int player_set_codec_type(IntPtr p, int stream, int tipo);
         FnAspecto fAspecto;
         bool aspectoRecusado;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnPos();
@@ -482,6 +490,23 @@ namespace NuvioTpk
                             Log("[dts-tpk] prebuffer " + ms + " ms: rc=" + rc + ", player says pre=" + pre + " re=" + re);
                         }
                         catch (Exception e) { Log("[dts-tpk] prebuffer: " + e.GetType().Name + " " + e.Message); }
+                        continue;
+                    }
+                    if (nome == "X-Nuvio-Video-Codec")
+                    {
+                        int tipo = valor == "sw" ? 1 : 0, rc = -1, lido = -1;
+                        string via = "player_set_video_codec_type";
+                        try { rc = player_set_video_codec_type(p.Handle, tipo); }
+                        catch (EntryPointNotFoundException)
+                        {
+                            via = "player_set_codec_type";
+                            try { rc = player_set_codec_type(p.Handle, 2, tipo); }
+                            catch (Exception e) { Log("[video-sw] " + via + ": " + e.GetType().Name + " " + e.Message); }
+                        }
+                        catch (Exception e) { Log("[video-sw] " + via + ": " + e.GetType().Name + " " + e.Message); }
+                        try { player_get_video_codec_type(p.Handle, out lido); } catch { }
+                        Log("[video-sw] video decoder " + valor + " via " + via + ": rc=0x" + rc.ToString("x") +
+                            ", player says " + (lido == 1 ? "software" : lido == 0 ? "hardware" : "?"));
                         continue;
                     }
                     if (nome.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)) p.UserAgent = valor;

@@ -165,6 +165,9 @@ static int reconAlvoMs = -1;
 // MESMO arquivo: o que foi lido continua valendo.
 // mkvEstado: 0 nada a fazer, 1 procurando, 2 fio na rede, 3 lido (ou desistiu).
 static MkvFaixa mkvFx[MKV_MAX_FAIXAS];
+// avcC do video H.264 do arquivo (mkv_avcc_ultimo, lido no mesmo fio da sonda).
+static unsigned char mkvAvcc[128];
+static int mkvAvccN;
 static volatile int mkvN, mkvEstado, faixasNovas;
 // #269: a folha pediu a sonda ja (video_sondar_mkv_agora); `mkvNaoMkv`: a
 // sonda pela rede voltou sem TrackEntry nenhuma (nao e MKV).
@@ -226,6 +229,13 @@ static struct {
   int reabrindo; double posMantida; Uint32 reabriuEm, reabTocandoEm;
   int fonteTocou;       // esta fonte (original ou convertida) ja andou > 0,5 s
   double posConhecida;  // ultima posicao real do convertido (nunca 0 por falta de dado)
+  // ARQUIVO INTEIRO (dono, 06/12/2026): o player da TV recusou o PROPRIO
+  // arquivo antes do 1o quadro (0xfe6c0031 num MKV H.264 + AC3 que o AVPlay do
+  // NuvioTVSmart toca na mesma TV), direto e pelo servidor local. O conversor
+  // entrega o mesmo video num MPEG-TS, com o audio (qualquer codec) em AC3/AAC.
+  // Toda faixa de audio passa a "converter"; falhar aqui e falha da fonte (o
+  // original ja foi recusado, nao ha para onde voltar).
+  int arquivo;
 } cv = { .buscarMs = -1 };
 static Uint32 faixasEm;           // quando a ultima lista de faixas do player chegou
 static volatile int naoSupPend;   // NotSupportedAudioCodec veio do host (outro fio)
@@ -242,6 +252,8 @@ static volatile int naoSupPend;   // NotSupportedAudioCodec veio do host (outro 
 static Uint32 resgateAte;
 int video_faixa_dts(const VideoFaixa *f);
 static int convIniciar(int track, double pos, const char *motivo);
+static int convArquivo(unsigned cod);
+static int convArquivoAbrir(const char *motivo);
 static void convDesistir(const char *motivo);
 static void convVoltar(void);
 static int convPossivel(void);
@@ -404,8 +416,22 @@ static struct {
   // quando o cabecalho ja mostrou ASS/SSA; senao, uma reabertura cedo.
   int esperando; Uint32 esperaDesde;
   int reabriuLeg;
+  // RESGATE PELO SERVIDOR LOCAL (como o NuvioTVSmart 1.5.5,
+  // retryTizenAvPlayThroughLocalProxy): a fonte falhou antes do 1o quadro
+  // abrindo direto; a TV tenta UMA vez pelo repasse do mkvfix, que serve o
+  // mesmo arquivo com cabecalhos de resposta limpos (Content-Range,
+  // Accept-Ranges). O player do Android toca qualquer servidor HTTP; o da
+  // Samsung empaca em alguns. 1 = o resgate desta fonte ja saiu.
+  int resgate;
 } mf;
 static char mfEspUrl[sizeof urlAtual], mfEspCab[sizeof cabecalhos];
+// DECODIFICADOR DE SOFTWARE (dono, 06/12/2026): o player da TV recusou com
+// 0xfe6c0031, antes do 1o quadro, um H.264 1080p com 16 quadros de referencia
+// (direto, pelo servidor local, pelo conversor e com o nivel relabelado) que o
+// AVPlay toca na mesma TV. Antes do resto, o mesmo link com o decodificador de
+// software (X-Nuvio-Video-Codec: sw, Video.cs); fica ligado ate o fim da fonte.
+#define TPK_ERRO_RECUSA 0xFE6C0031u
+static struct { int ligado, tentou; } sw;
 static int mfEsperarAntes(const char *url, const char *cab);
 static atomic_int mfRecusas;   // EV_BUSCA_FALHOU (fio do host)
 static atomic_int mfAviso;     // video_tpk_aviso_busca consome
@@ -437,6 +463,13 @@ static void abrirHost(const char *url, const char *cab) {
     snprintf(hostCab, sizeof hostCab, "%s", cab ? cab : "");
   }
   if (mfEsperarAntes(url, cab)) return;   // mfBombear abre quando a sonda responder
+  if (sw.ligado) {
+    char comSw[sizeof cabecalhos + 40];
+    snprintf(comSw, sizeof comSw, "%s%sX-Nuvio-Video-Codec: sw", cab ? cab : "",
+             cab && *cab && cab[strlen(cab) - 1] != '\n' ? "\n" : "");
+    hAbrir(nv_media_url(url), comSw);
+    return;
+  }
   hAbrir(nv_media_url(url), cab);
 }
 
@@ -755,10 +788,17 @@ static void mfBombear(void) {
     if ((mkvfix_ocultas() > 0 || mkvfix_relay()) && mkvfix_url(u, sizeof u)) {
       mf.ativo = 1;
       printf("[mkvfix] the TV opens the file through the local server (%s), %u ms\n",
+             mf.resgate ? "retry after the direct open failed" :
              mkvfix_relay() ? "addon headers the TV cannot send" : "subtitle tracks hidden",
              (unsigned)(SDL_GetTicks() - mf.esperaDesde));
       fflush(stdout);
       abrirHost(u, "");
+    } else if (mf.resgate) {
+      // O resgate nao reabre o link direto: ele ja falhou. Resta o conversor.
+      printf("[mkvfix] retry through the local server: %s\n",
+             e == MKVFIX_SONDANDO ? "no answer from the check in time" : "the file could not be read");
+      fflush(stdout);
+      if (!convArquivo((unsigned)reconErroCod)) falhou = 1;
     } else {
       printf("[mkvfix] %s: opening the file directly\n",
              e == MKVFIX_SONDANDO ? "no answer from the check in time" : "nothing hidden");
@@ -792,6 +832,34 @@ static void mfBombear(void) {
     if (e == MKVFIX_SEM_INDICE) atomic_store(&mfAviso, 1);
   }
 }
+// Uma fonte que nunca tocou e falhou abrindo direto: tenta UMA vez pelo
+// servidor local (mf.resgate). 1 = o resgate saiu (nao marcar falha agora).
+static int mfResgatar(unsigned cod) {
+  if (mf.resgate || mf.ativo || mf.esperando || cv.ativo || emTrailer || emCartao || cdn.arquivo ||
+      !reconPermitida || !ativo || parado || !hAbrir || cod == TPK_ERRO_AUDIO || mkvfix_e_url(hostUrl) ||
+      !hostUrl[0] || (strncmp(hostUrl, "http://", 7) && strncmp(hostUrl, "https://", 8)) ||
+      strstr(hostUrl, "://127.0.0.1") || strstr(hostUrl, "://localhost")) return 0;
+  mf.resgate = 1; mf.sondou = 1; mf.esperando = 1; mf.esperaDesde = SDL_GetTicks();
+  mfEspUrl[0] = mfEspCab[0] = 0;
+  mkvfix_sondar_relay(hostUrl, hostCab, strcmp(urlAtual, hostUrl) ? urlAtual : NULL);
+  printf("[mkvfix] player error 0x%x before the first frame: retrying once through the local server\n", cod);
+  fflush(stdout);
+  if (hParar) hParar();
+  return 1;
+}
+// O player recusou o arquivo (0xfe6c0031) antes do 1o quadro: o mesmo link,
+// uma vez, com o decodificador de video de software. 1 = reabriu.
+static int swResgatar(unsigned cod) {
+  if (sw.tentou || cod != TPK_ERRO_RECUSA || !reconPermitida || emTrailer || emCartao || parado || !ativo ||
+      !hAbrir || cv.ativo || mf.ativo || mf.esperando) return 0;
+  sw.tentou = sw.ligado = 1;
+  printf("[video-sw] player error 0x%x before the first frame: reopening with the software video decoder\n", cod);
+  fflush(stdout);
+  if (hParar) hParar();
+  abrirSessao();
+  return 1;
+}
+
 __attribute__((visibility("default")))
 int video_tpk_aviso_busca(void) { return atomic_exchange(&mfAviso, 0); }
 
@@ -854,8 +922,9 @@ static void abrirSessao(void) {
     cv.abriuEm = SDL_GetTicks(); cv.tocou = 0;
     // The prebuffer goes as a pseudo header that the host turns into
     // player_set_streaming_buffering_time (never sent).
-    { char pre[48] = ""; int ms = dts_tpk_prebuffer_ms();
+    { char pre[96] = ""; int ms = dts_tpk_prebuffer_ms();
       if (ms > 0) snprintf(pre, sizeof pre, "X-Nuvio-Prebuffer: %d", ms);
+      if (sw.ligado) snprintf(pre + strlen(pre), sizeof pre - strlen(pre), "%sX-Nuvio-Video-Codec: sw", pre[0] ? "\n" : "");
       hAbrir(cv.url, pre); }
   } else {
     char u[256];
@@ -893,6 +962,7 @@ int video_tocar(const char *u) {
   nAudio = nLeg = 0; audioAtual = 0; legAtual = -1;
   snprintf(urlAtual, sizeof urlAtual, "%s", u ? u : "");
   memset(&mf, 0, sizeof mf); atomic_store(&mfRecusas, 0); atomic_store(&mfAviso, 0);
+  memset(&sw, 0, sizeof sw);
   hostUrl[0] = hostCab[0] = 0;
   mkvfix_parar();
   vlMarca("tocar: mkvfix");
@@ -901,7 +971,7 @@ int video_tocar(const char *u) {
   reconPermitida = reconProxima; reconProxima = 0;
   if (reconPermitida) capmkv_iniciar(urlAtual);
   else capmkv_zerar();
-  mkvGeracao++; mkvN = 0; faixasNovas = 0; mkvOlhou = 0; mkvSondarJa = 0; mkvNaoMkv = !reconPermitida;
+  mkvGeracao++; mkvN = 0; mkvAvccN = 0; faixasNovas = 0; mkvOlhou = 0; mkvSondarJa = 0; mkvNaoMkv = !reconPermitida;
   // Um fio da fonte anterior ainda na rede ve a geracao mudada e descarta.
   mkvEstado = urlAtual[0] && reconPermitida ? 1 : 0;
   pausaPedida = 0; reconPausa = -1;
@@ -943,10 +1013,14 @@ typedef struct { char url[sizeof urlAtual]; unsigned geracao; } PedidoMkv;
 static void guardarMkv(const MkvFaixa *fx, int n) {
   int i;
   memcpy(mkvFx, fx, sizeof mkvFx);
-  for (i = 0; i < n; i++)
-    printf("[mkv] faixa num=%d tipo=%d codec=%s idioma=%s nome=%s forcada=%d canais=%d\n",
+  mkvAvccN = mkv_avcc_ultimo(mkvAvcc, (int)sizeof mkvAvcc);
+  for (i = 0; i < n; i++) {
+    char perfil[64] = "";
+    if (fx[i].tipo == 1 && mkvAvccN > 0) mkv_perfil_h264(mkvAvcc, mkvAvccN, perfil, sizeof perfil);
+    printf("[mkv] faixa num=%d tipo=%d codec=%s idioma=%s nome=%s forcada=%d canais=%d%s%s\n",
            fx[i].numero, fx[i].tipo, fx[i].codec, fx[i].idioma[0] ? fx[i].idioma : "-",
-           fx[i].nome[0] ? fx[i].nome : "-", fx[i].forcado, fx[i].canais);
+           fx[i].nome[0] ? fx[i].nome : "-", fx[i].forcado, fx[i].canais, perfil[0] ? " perfil=" : "", perfil);
+  }
   fflush(stdout);
   mkvN = n;
   faixasNovas = 1;
@@ -993,7 +1067,7 @@ static int convPossivel(void) {
   return dts_tpk_disponivel();
 }
 
-static int faixaRecusada(const MkvFaixa *m) { return m->tipo == 2 && video_tpk_codec_recusado(m->codec); }
+static int faixaRecusada(const MkvFaixa *m) { return m->tipo == 2 && (cv.arquivo || video_tpk_codec_recusado(m->codec)); }
 
 // VIDEO QUE O CONVERSOR ACEITA: so HEVC e H.264 (dts_remux). VC-1 e MPEG-2 nao
 // tocam pelo TS/HLS convertido na TV: esses arquivos ficam no original, como no
@@ -1182,6 +1256,7 @@ static int ordinalAudio(int numero) {
 // Abre a sessao do conversor (a sonda roda num fio). 0: servidor/FFmpeg indisponivel.
 static int convAbrirSessao(int ordinal, int modo, double pos, char *url, size_t n) {
   dts_remux_set_audio_offset_ms(ajustes_audio_offset_ms());
+  dts_remux_set_any_audio(cv.arquivo);
   if (dts_tpk_abrir(urlAtual, cabecalhos, ordinal, !ajustes_dts_ac3(), modo, pos, url, n))
     return 1;
   printf("[dts-tpk] conversao nao comecou (servidor/FFmpeg indisponivel); fica o original\n");
@@ -1242,6 +1317,33 @@ static int convIniciar(int track, double pos, const char *motivo) {
   return 1;
 }
 
+// O player recusou o arquivo antes do 1o quadro (direto e, quando houve, pelo
+// servidor local): o conversor assume com TODAS as faixas de audio
+// convertiveis (cv.arquivo). 1 = assumiu (nao marcar falha agora).
+static int convArquivo(unsigned cod) {
+  if (cv.arquivo || cv.ativo || cv.sondando || emTrailer || emCartao || parado || !ativo || !hAbrir ||
+      reconIniciou || cod == TPK_ERRO_AUDIO || !convPossivel()) return 0;
+  printf("[dts-tpk] player error 0x%x before the first frame%s: playing the file through the converter\n",
+         cod, mf.resgate ? " (also through the local server)" : "");
+  fflush(stdout);
+  if (mf.ativo || mf.esperando || mf.sondou) { mf.ativo = 0; mf.esperando = 0; mkvfix_parar(); }
+  return convArquivoAbrir("the TV player refused the file");
+}
+
+// O conversor com o arquivo inteiro (cv.arquivo): o mesmo video num MPEG-TS,
+// o audio (qualquer codec) reencodado.
+static int convArquivoAbrir(const char *motivo) {
+  int t;
+  cv.arquivo = 1;
+  // A faixa que a ordem do audio escolhe (com cv.arquivo toda faixa conta como
+  // "a converter"), senao a primeira; sem cabecalho, o conversor escolhe.
+  t = trilhaPelaOrdem();
+  for (int i = 0; !t && i < mkvN; i++) if (mkvFx[i].tipo == 2) t = mkvFx[i].numero;
+  if (!convIniciar(t, 0, motivo)) { cv.arquivo = 0; return 0; }
+  return 1;
+}
+
+
 // HLS precisa do indice de quadros-chave inteiro (a playlist sai dele). MKV sem
 // Cues nao tem: o mesmo audio sai pelo TS continuo, que busca por tempo. Uma vez
 // por fonte; o 404/503 da playlist que o player ja pediu nao conta contra ele.
@@ -1291,6 +1393,14 @@ static void convDesistir(const char *motivo) {
   // Antes do primeiro quadro o player ainda nao tem posicao: vale onde o
   // convertido abriu (ou o seek pedido no meio).
   double pos = cv.jaTocou ? video_pos() : cv.seekPend ? cv.seekAlvo : cv.inicio;
+  if (cv.arquivo) {
+    printf("[dts-tpk] whole-file conversion failed: %s; the TV refused the original too, source failed\n", motivo);
+    fflush(stdout);
+    dts_tpk_fechar();
+    cv.ativo = 0; cv.desistiu = 1; cv.prog = 0; cv.deslocOk = 1;
+    falhou = 1;
+    return;
+  }
   printf("[dts-tpk] desisti da conversao: %s; voltando a fonte original (sem som) em %.1f s\n", motivo, pos);
   fflush(stdout);
   dts_tpk_fechar();
@@ -1805,6 +1915,12 @@ void video_bombear(void) {
                nv_recon_espera_ms(recon.tentativa) / 1000u);
         fflush(stdout);
       }
+      bufferando = 0;
+    } else if (!reconIniciou && !recon.tentativa && swResgatar((unsigned)reconErroCod)) {
+      bufferando = 0;
+    } else if (!reconIniciou && !recon.tentativa && mfResgatar((unsigned)reconErroCod)) {
+      bufferando = 0; pronto = 0;
+    } else if (!reconIniciou && !recon.tentativa && convArquivo((unsigned)reconErroCod)) {
       bufferando = 0;
     } else {
       if (recon.esgotou) { printf("[video] reconexao: desistiu depois de %d tentativas\n", NV_RECON_MAX); fflush(stdout); }

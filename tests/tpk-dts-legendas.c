@@ -17,6 +17,9 @@
 #include "intro.h"
 #include "rede.h"
 #include "dts/dts_hls_tpk.h"
+// Films and episodes: player.c turns reconnection on before every VOD source
+// (only live channels go without), and the converter needs it (convPossivel).
+#define video_tocar(u) (video_definir_reconexao(1), video_tocar(u))
 
 const char *i18n(const char *s) { return s; }
 const char *ling_nome(const char *c) { return c; }
@@ -96,6 +99,10 @@ static int abriuConversor;
 int proxyts_e_url(const char *u) { (void)u; return 0; }
 int ajustes_dts_tpk_modo(void) { return DTSTPK_HLS; }
 int ajustes_dts_ac3(void) { return 1; }
+int ajustes_audio_offset_ms(void) { return 0; }
+void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
+void dts_remux_set_any_audio(int on) { (void)on; }
+int debrid_tb_link(int usenet, int id, int file, char *url, unsigned n) { (void)usenet; (void)id; (void)file; (void)url; (void)n; return 0; }
 int dts_tpk_disponivel(void) { return 1; }
 const char *dts_tpk_modo_nome(int m) { (void)m; return "HLS"; }
 int dts_tpk_abrir(const char *url, const char *headers, int audio_ordinal, int stereo_aac,

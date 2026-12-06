@@ -39,6 +39,8 @@
 #include <stdatomic.h>
 static atomic_int audioOffsetMs;
 void dts_remux_set_audio_offset_ms(int ms) { atomic_store(&audioOffsetMs, audsync_offset_ms(ms)); }
+static atomic_int anyAudio;
+void dts_remux_set_any_audio(int on) { atomic_store(&anyAudio, on ? 1 : 0); }
 
 #if !defined(NV_DTS_FFMPEG) || !(defined(NV_TPK) || defined(NV_DTS_REMUX_TEST))
 int dts_remux_available(void) { return 0; }
@@ -354,7 +356,8 @@ static int hvccAnnexB(const uint8_t *x, int xn, uint8_t **out, int *outN, int *l
 }
 
 static int isConvertible(enum AVCodecID id) {
-  return id == AV_CODEC_ID_DTS || id == AV_CODEC_ID_TRUEHD || id == AV_CODEC_ID_MLP;
+  if (id == AV_CODEC_ID_DTS || id == AV_CODEC_ID_TRUEHD || id == AV_CODEC_ID_MLP) return 1;
+  return atomic_load(&anyAudio) && id != AV_CODEC_ID_NONE && avcodec_find_decoder(id) != NULL;
 }
 
 int dts_remux_available(void) {
@@ -538,6 +541,9 @@ int dts_remux_probe(DtsRemux *r, const char *url, const char *headers, int ordin
     snprintf(in->out_codec, sizeof in->out_codec, "%s", stereoAac ? "aac" : "ac3");
     in->out_bitrate = in->out_channels > 2 ? 640000 : in->out_channels == 2 ? 192000 : 96000;
     if (A->codecpar->codec_id == AV_CODEC_ID_DTS) snprintf(in->decoder_path, sizeof in->decoder_path, "DTS core only");
+    else if (A->codecpar->codec_id != AV_CODEC_ID_TRUEHD && A->codecpar->codec_id != AV_CODEC_ID_MLP)
+      snprintf(in->decoder_path, sizeof in->decoder_path, "%s full decode (whole-file mode)",
+               avcodec_get_name(A->codecpar->codec_id));
     else if (ic2 > in->out_channels || ic2 == 0)
       snprintf(in->decoder_path, sizeof in->decoder_path, "TrueHD %s presentation", in->out_channels == 6 ? "5.1" : "2.0");
     else snprintf(in->decoder_path, sizeof in->decoder_path, "TrueHD full decode");

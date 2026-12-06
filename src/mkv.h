@@ -18,6 +18,9 @@
 #ifndef NV_MKV_H
 #define NV_MKV_H
 
+#include <stddef.h>
+#include "h264sps.h"
+
 #define MKV_MAX_FAIXAS 64
 
 typedef struct {
@@ -58,6 +61,14 @@ typedef struct {
   long long blocoIni, blocoFim; // quadro de video cortado pelo trecho: [ini, fim) absolutos, -1 sem
 } MkvDiag;
 const MkvDiag *mkv_diag(void);
+// The avcC (CodecPrivate) of the last H.264 video track the C reader parsed,
+// kept beside MkvFaixa (whose layout the Rust core mirrors): up to `max` bytes
+// into `out`, the count returned (0 = none). Read it in the same thread, right
+// after mkv_faixas / mkv_faixas_do_trecho (per thread). The Samsung player
+// refused a 1080p "High@5.0" file that AVPlay plays (06/12/2026, h264sps.h).
+int mkv_avcc_ultimo(unsigned char *out, int max);
+// "High@5.0 1920x800 refs=16" from an avcC, or "" (not one).
+const char *mkv_perfil_h264(const unsigned char *avcc, int n, char *out, size_t cap);
 // Varre so os dados de UM quadro HEVC (com prefixo de tamanho de `nalTam`
 // bytes): 1 = tem NAL 62, 0 = nao tem, -1 = quadro malformado. Puro.
 int mkv_quadro_tem_rpu(const unsigned char *p, long n, int nalTam, int *rpuTipo, int *rpuPerfil);

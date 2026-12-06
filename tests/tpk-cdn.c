@@ -23,6 +23,7 @@
 
 int ajustes_audio_offset_ms(void) { return 0; }
 void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
+void dts_remux_set_any_audio(int on) { (void)on; }
 const char *i18n(const char *s) { return s; }
 const char *ling_nome(const char *c) { return c; }
 int ling_casa(const char *c, const char *p) { return c && p && !strcmp(c, p); }
@@ -110,7 +111,8 @@ int proxyts_e_url(const char *u) { (void)u; return 0; }
 static int modoFake = DTSTPK_PROG_TS;
 int ajustes_dts_tpk_modo(void) { return modoFake; }
 int ajustes_dts_ac3(void) { return 1; }
-int dts_tpk_disponivel(void) { return 0; }
+static int convFake;   // the converter exists (whole-file case only)
+int dts_tpk_disponivel(void) { return convFake; }
 const char *dts_tpk_modo_nome(int m) { (void)m; return "TS"; }
 int dts_tpk_abrir(const char *url, const char *headers, int audio_ordinal, int stereo_aac,
                   int modo, double inicio, char *out, size_t n) {
@@ -394,6 +396,104 @@ int main(void) {
   video_parar();
   SDL_Delay(60); bombear(5);
   ok(nAbriu == 0, "stop while resolving: the player is never opened");
+
+  // RETRY THROUGH THE LOCAL SERVER (NuvioTVSmart 1.5.5): a source that fails
+  // opening directly, before its first frame, is reopened ONCE through the
+  // local server; a second failure is final.
+  hiddenHeader(); hiddenMkv = 1;
+  resolveOk = 0; nAbriu = 0;
+  video_definir_reconexao(1);
+  video_tocar("http://addon.test/e.mkv");
+  esperarAbrir(1);
+  ok(nAbriu == 1 && !strcmp(ultUrl, "http://addon.test/e.mkv"), "retry: opens the link directly first");
+  nv_tpk_video_evento(5, (int)0xFE6C0026u, 0);
+  bombear(2);
+  ok(!video_falhou(), "retry: an error before the first frame is not a failed source yet");
+  esperarAbrir(2);
+  ok(nAbriu == 2 && !strncmp(ultUrl, "http://127.0.0.1:", 17), "retry: reopened through the local server");
+  nv_tpk_video_evento(5, (int)0xFE6C0026u, 0);
+  bombear(2);
+  ok(video_falhou(), "retry: failing through the local server too is final");
+  video_parar();
+
+  // WHOLE FILE (06/12/2026, the TV log): the player refuses the file itself
+  // (0xfe6c0031) directly AND through the local server, which read it fine.
+  // With the converter on this TV, it plays the file instead of failing.
+  convFake = 1; abriuConversor = 0; nAbriu = 0;
+  video_definir_reconexao(1);
+  video_tocar("http://addon.test/h.mkv");
+  esperarAbrir(1);
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  bombear(2); esperarAbrir(2);
+  ok(nAbriu == 2 && !strcmp(ultUrl, "http://addon.test/h.mkv") && strstr(ultCab, "X-Nuvio-Video-Codec: sw"),
+     "whole file: first the same link with the software decoder");
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  bombear(2); esperarAbrir(3);
+  ok(nAbriu == 3 && !strncmp(ultUrl, "http://127.0.0.1:", 17) && !strstr(ultUrl, "/tok/") &&
+     strstr(ultCab, "X-Nuvio-Video-Codec: sw"),
+     "whole file: then the local server, software decoder still on");
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  { Uint32 t0 = SDL_GetTicks(); while (!abriuConversor && !video_falhou() && SDL_GetTicks() - t0 < 3000) bombear(1); }
+  bombear(3);
+  ok(abriuConversor == 1 && strstr(ultUrl, "/tok/v.ts") && !video_falhou(),
+     "whole file: refused through the local server too -> the converter plays it");
+  posMs = 1000; playerPronto(); bombear(3);
+  ok(!video_falhou() && video_pronto() && !strcmp(video_url_atual(), "http://addon.test/h.mkv"),
+     "whole file: plays, identity is the add-on link");
+  video_parar();
+  convFake = 0;
+
+  // The software decoder plays it: no local server, no converter, the add-on
+  // link stays the source identity.
+  nAbriu = 0; abriuConversor = 0;
+  video_definir_reconexao(1);
+  video_tocar("http://addon.test/sw.mkv");
+  esperarAbrir(1);
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  bombear(2); esperarAbrir(2);
+  posMs = 1000; playerPronto(); bombear(3);
+  ok(!video_falhou() && video_pronto() && nAbriu == 2 && !abriuConversor && strstr(ultCab, "X-Nuvio-Video-Codec: sw") &&
+     !strcmp(video_url_atual(), "http://addon.test/sw.mkv"), "software decoder plays: ready, add-on identity, nothing else opened");
+  video_parar();
+  // The next source starts on the hardware decoder again.
+  nAbriu = 0;
+  video_definir_reconexao(1);
+  video_tocar("http://addon.test/hw.mkv");
+  esperarAbrir(1);
+  ok(!strstr(ultCab, "X-Nuvio-Video-Codec"), "software decoder: the next source starts on the hardware decoder");
+  video_parar();
+
+  // The retry plays: no error card, the source identity stays the add-on link.
+  nAbriu = 0;
+  video_definir_reconexao(1);
+  video_tocar("http://addon.test/f.mkv");
+  esperarAbrir(1);
+  nv_tpk_video_evento(5, (int)0xFE6C0026u, 0);
+  bombear(2); esperarAbrir(2);
+  posMs = 1000; playerPronto(); bombear(3);
+  ok(!video_falhou() && video_pronto() && !strcmp(video_url_atual(), "http://addon.test/f.mkv"),
+     "retry plays: ready, identity is the add-on link");
+  video_parar();
+
+  // The local server cannot read the file: failed, and the dead link is not reopened.
+  hiddenMkv = 0; nAbriu = 0;
+  video_definir_reconexao(1);
+  video_tocar("http://addon.test/g.mkv");
+  esperarAbrir(1);
+  nv_tpk_video_evento(5, (int)0xFE6C0026u, 0);
+  { Uint32 t0 = SDL_GetTicks(); while (!video_falhou() && SDL_GetTicks() - t0 < 5000) bombear(1); }
+  ok(video_falhou() && nAbriu == 1, "retry unreadable: failed, the direct link is not opened again");
+  video_parar();
+
+  // Live channels keep failing at once (no side connections to the provider).
+  nAbriu = 0;
+  video_definir_reconexao(0);
+  video_tocar("http://addon.test/live2.ts");
+  nv_tpk_video_evento(5, (int)0xFE6C0026u, 0);
+  bombear(2);
+  ok(video_falhou() && nAbriu == 1, "live channel: no retry through the local server");
+  video_parar();
+  resolveOk = 1;
 
   if (falhas) { printf("tpk-cdn: %d falha(s)\n", falhas); return 1; }
   printf("tpk-cdn: ok\n");

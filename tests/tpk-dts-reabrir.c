@@ -20,6 +20,9 @@
 #include "rede.h"
 #include "dts/dts_hls_tpk.h"
 #include "audioescolha.h"
+// Films and episodes: player.c turns reconnection on before every VOD source
+// (only live channels go without), and the converter needs it (convPossivel).
+#define video_tocar(u) (video_definir_reconexao(1), video_tocar(u))
 
 // These fixtures never resolve a TorBox file link. Fail closed if requested.
 int debrid_tb_link(int usenet, int item, int file, char *dst, unsigned n) {
@@ -81,6 +84,36 @@ static long faixa(unsigned char *o, int num, int tipo, const char *codec, const 
   if (canais) { unsigned char a[8]; long k = uintEl(a, 0x9F, 1, (unsigned)canais); n += el(d + n, 0xE1, 1, a, k); }
   return el(o, 0xAE, 1, d, n);
 }
+// H.264 video track with an avcC CodecPrivate (the SPS from h264spsCam).
+typedef struct { unsigned char b[64]; int bit; } EscB;
+static void bu(EscB *e, unsigned v, int k) { while (k--) { if ((v >> k) & 1) e->b[e->bit >> 3] |= (unsigned char)(0x80 >> (e->bit & 7)); e->bit++; } }
+static void bue(EscB *e, unsigned v) { unsigned x = v + 1; int z = 0; for (unsigned t = x; t > 1; t >>= 1) z++; bu(e, 0, z); bu(e, x, z + 1); }
+static long faixaAvc(unsigned char *o, int nivel, int mbw, int mbh, int refs) {
+  EscB e; unsigned char a[96], d[256]; long n = 0; int sn, an = 0;
+  memset(&e, 0, sizeof e);
+  bu(&e, 0x67, 8); bu(&e, 100, 8); bu(&e, 0, 8); bu(&e, (unsigned)nivel, 8);
+  bue(&e, 0); bue(&e, 1); bue(&e, 0); bue(&e, 0); bu(&e, 0, 1); bu(&e, 0, 1);
+  bue(&e, 0); bue(&e, 0); bue(&e, 2); bue(&e, (unsigned)refs); bu(&e, 0, 1);
+  bue(&e, (unsigned)(mbw - 1)); bue(&e, (unsigned)(mbh - 1)); bu(&e, 1, 1); bu(&e, 1, 1); bu(&e, 0, 1); bu(&e, 0, 1); bu(&e, 1, 1);
+  sn = (e.bit + 7) / 8;
+  a[an++] = 1; a[an++] = 100; a[an++] = 0; a[an++] = (unsigned char)nivel; a[an++] = 0xFF; a[an++] = 0xE1;
+  a[an++] = 0; a[an++] = (unsigned char)sn; memcpy(a + an, e.b, (size_t)sn); an += sn;
+  a[an++] = 1; a[an++] = 0; a[an++] = 4; a[an++] = 0x68; a[an++] = 0xEE; a[an++] = 0x3C; a[an++] = 0x80;
+  n += uintEl(d + n, 0xD7, 1, 1);
+  n += uintEl(d + n, 0x83, 1, 1);
+  n += el(d + n, 0x86, 1, (const unsigned char *)"V_MPEG4/ISO/AVC", 15);
+  n += el(d + n, 0x63A2, 2, a, an);
+  return el(o, 0xAE, 1, d, n);
+}
+static void cabecalhoAvc(int nivel, int mbw, int mbh, int refs) {
+  unsigned char t[512]; long n = 0;
+  n += faixaAvc(t + n, nivel, mbw, mbh, refs);
+  n += faixa(t + n, 2, 2, "A_AC3", "spa", 2);
+  n += faixa(t + n, 3, 2, "A_AC3", "eng", 2);
+  cabN = 0; cab[cabN++] = 0x1A; cab[cabN++] = 0x45; cab[cabN++] = 0xDF; cab[cabN++] = 0xA3; cab[cabN++] = 0x80;
+  cabN += el(cab + cabN, 0x1654AE6B, 4, t, n);
+  { unsigned char z[64] = {0}; cabN += el(cab + cabN, 0xEC, 1, z, sizeof z); }
+}
 static int duplicateDts;
 static int misto;   // + a Japanese AAC track the TV plays
 static const char *videoCodec = "V_MPEGH/ISO/HEVC";
@@ -114,6 +147,10 @@ int proxyts_e_url(const char *u) { (void)u; return 0; }
 static int modoFake = DTSTPK_PROG_TS;
 int ajustes_dts_tpk_modo(void) { return modoFake; }
 int ajustes_dts_ac3(void) { return 1; }
+int ajustes_audio_offset_ms(void) { return 0; }
+void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
+static int anyAudioFake;
+void dts_remux_set_any_audio(int on) { anyAudioFake = on; }
 int dts_tpk_disponivel(void) { return 1; }
 const char *dts_tpk_modo_nome(int m) { (void)m; return "TS"; }
 int dts_tpk_abrir(const char *url, const char *headers, int audio_ordinal, int stereo_aac,
@@ -462,6 +499,65 @@ int main(void) {
   nv_tpk_video_evento(5, (int)0xFE6C002Eu, 0);
   { Uint32 t0 = SDL_GetTicks(); while (!video_falhou() && SDL_GetTicks() - t0 < 3000) bombear(1); }
   ok(video_falhou() && !abriuConversor, "rescue: nothing to convert -> failed right away");
+  video_parar();
+  // WHOLE FILE (06/12/2026): the TV's player refuses an ordinary H.264 + AAC/AC3
+  // MKV itself (0xfe6c0031, before the first frame; AVPlay plays it). Direct,
+  // then the local server (no network here: unreadable), then the converter
+  // with ANY audio codec. The header above is H.264 + one AAC.
+  abriuConversor = 0; anyAudioFake = 0;
+  video_tocar("http://h/w.mkv");
+  bombear(5);
+  ok(!strstr(ultCab, "X-Nuvio-Video-Codec"), "whole file: the first open uses the hardware decoder");
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  bombear(2);
+  ok(!video_falhou() && !abriuConversor && !strcmp(ultUrl, "http://h/w.mkv") && strstr(ultCab, "X-Nuvio-Video-Codec: sw"),
+     "software decoder: refused by the hardware decoder -> the same link again with the software decoder");
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  { Uint32 t0 = SDL_GetTicks(); while (!abriuConversor && !video_falhou() && SDL_GetTicks() - t0 < 6000) bombear(1); }
+  bombear(5);
+  ok(abriuConversor == 1 && anyAudioFake == 1 && dts_tpk_e_url(ultUrl) && !video_falhou(),
+     "whole file: refused by the TV player -> the converter plays it, any audio codec");
+  ok(video_tpk_convertendo(), "whole file: converting");
+  ok(strstr(ultCab, "X-Nuvio-Video-Codec: sw") && strstr(ultCab, "X-Nuvio-Prebuffer"),
+     "software decoder: still on for the converted stream");
+  { const VideoFaixa *a = video_audio(video_audio_atual());
+    ok(a && strstr(a->rotulo, "\xe2\x86\x92"), "whole file: the AAC track is labelled as converted"); }
+  // The converted stream refused too: the source failed; the original (already
+  // refused) is not opened again.
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  { Uint32 t0 = SDL_GetTicks(); while (!video_falhou() && SDL_GetTicks() - t0 < 3000) bombear(1); }
+  ok(video_falhou() && dts_tpk_e_url(ultUrl), "whole file: converted refused too -> failed, the original not reopened");
+  video_parar();
+  // The next source is back to normal: AudioCodecNotSupported on the AAC-only
+  // file converts nothing (whole-file mode does not leak).
+  abriuConversor = 0;
+  video_tocar("http://h/w2.mkv");
+  nv_tpk_video_evento(5, (int)0xFE6C002Eu, 0);
+  { Uint32 t0 = SDL_GetTicks(); while (!video_falhou() && SDL_GetTicks() - t0 < 3000) bombear(1); }
+  ok(video_falhou() && !abriuConversor, "whole file: the next source starts without it");
+  video_parar();
+  // The new log line: profile, level, size and reference frames from the avcC.
+  cabPronto = 1;
+  cabecalhoAvc(50, 120, 50, 16);
+  abriuConversor = 0;
+  video_tocar("http://h/l50.mkv");
+  bombear(2);
+  ok(!abriuConversor && !dts_tpk_e_url(ultUrl) && !strstr(ultCab, "X-Nuvio-Video-Codec"),
+     "level 5.0, 16 refs: opens directly with the hardware decoder (nothing decided from the header)");
+  video_parar();
+  // A connection error is not the refusal: no software decoder for it.
+  abriuConversor = 0;
+  video_tocar("http://h/c.mkv");
+  nv_tpk_video_evento(5, (int)0xFE6C0026u, 0);
+  bombear(2);
+  ok(!strstr(ultCab, "X-Nuvio-Video-Codec"), "software decoder: not for a connection error");
+  video_parar();
+  // Live channel (no reconnection): no local server, no converter.
+  abriuConversor = 0;
+  (video_tocar)("http://h/live.mkv");
+  nv_tpk_video_evento(5, (int)0xFE6C0031u, 0);
+  { Uint32 t0 = SDL_GetTicks(); while (!video_falhou() && SDL_GetTicks() - t0 < 3000) bombear(1); }
+  ok(video_falhou() && !abriuConversor, "whole file: live channel fails as before");
   video_parar();
   printf(falhas ? "tpk-dts-reabrir: %d FAIL(S)\n" : "tpk-dts-reabrir: ok\n", falhas);
   return falhas != 0;

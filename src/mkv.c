@@ -4,6 +4,7 @@
 #include "mkvcore.h"
 #endif
 #include <stdint.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -21,6 +22,39 @@
 // em TODA reproducao. Perder o idioma num arquivo desses e melhor que engasgar
 // o video em todos.
 #define MKV_TRECHO  (320L * 1024)
+
+// The avcC of the last H.264 video track (mkv_avcc_ultimo): the C reader
+// fills it; the Rust core does not (no H.264 line in the log there). No
+// _Thread_local (the Tizen 4/5 ELF loader cannot do compiler TLS, rede.c): one
+// copy under a mutex, owned by the thread whose parse started last. Another
+// thread's parse in between leaves the reader with nothing, never a wrong file.
+static pthread_mutex_t avccTrava = PTHREAD_MUTEX_INITIALIZER;
+static unsigned char avccUlt[128];
+static int avccUltN, avccTemDono;
+static pthread_t avccDono;
+static void avccComecar(void) {
+  pthread_mutex_lock(&avccTrava);
+  avccUltN = 0; avccDono = pthread_self(); avccTemDono = 1;
+  pthread_mutex_unlock(&avccTrava);
+}
+__attribute__((unused)) static void avccGuardar(const unsigned char *v, long n) {
+  pthread_mutex_lock(&avccTrava);
+  if (avccTemDono && pthread_equal(avccDono, pthread_self()) && !avccUltN && n > 0) {
+    avccUltN = (int)(n < (long)sizeof avccUlt ? n : (long)sizeof avccUlt);
+    memcpy(avccUlt, v, (size_t)avccUltN);
+  }
+  pthread_mutex_unlock(&avccTrava);
+}
+int mkv_avcc_ultimo(unsigned char *out, int max) {
+  int n = 0;
+  pthread_mutex_lock(&avccTrava);
+  if (avccTemDono && pthread_equal(avccDono, pthread_self())) {
+    n = avccUltN < max ? avccUltN : max;
+    if (out && n > 0) memcpy(out, avccUlt, (size_t)n);
+  }
+  pthread_mutex_unlock(&avccTrava);
+  return n > 0 ? n : 0;
+}
 
 #ifndef NV_RUST_MKVCORE
 // --- EBML: inteiros de tamanho variavel --------------------------------------
@@ -147,6 +181,7 @@ static int lerTracks(const unsigned char *p, long n, MkvFaixa *saida, int max) {
     if (id == ID_TRACKENTRY) {
       MkvFaixa f;
       long q = 0;
+      const unsigned char *cpEntrada = NULL; long cpEntradaN = 0;
       memset(&f, 0, sizeof f);
       while (q < tam) {
         int vi = 0, vt = 0;
@@ -168,7 +203,10 @@ static int lerTracks(const unsigned char *p, long n, MkvFaixa *saida, int max) {
           }
           else if (fid == ID_NAME)    lerTexto(v, ftam, f.nome,  sizeof f.nome);
           else if (fid == ID_CODECID) lerTexto(v, ftam, f.codec, sizeof f.codec);
-          else if (fid == ID_CODECPRIV) { f.cpN = ftam; lerHvcc(v, ftam, &f); }
+          else if (fid == ID_CODECPRIV) {
+            f.cpN = ftam; lerHvcc(v, ftam, &f);
+            cpEntrada = v; cpEntradaN = ftam;
+          }
           else if (fid == ID_FLAGFORCED) f.forcado = lerUint(v, ftam) != 0;
           else if (fid == ID_FLAGHEARING) f.sdh = lerUint(v, ftam) != 0;
           // Channels mora um nivel abaixo, em Audio. O .tpk nao tem outra
@@ -220,6 +258,7 @@ static int lerTracks(const unsigned char *p, long n, MkvFaixa *saida, int max) {
       }
       f.entradaInteira = q == tam;
       if (f.numero > 0) saida[achou++] = f;
+      if (f.tipo == 1 && !strcmp(f.codec, "V_MPEG4/ISO/AVC") && cpEntrada) avccGuardar(cpEntrada, cpEntradaN);
     }
     o += tam;
   }
@@ -676,6 +715,28 @@ double mkv_previa_nomeada(const MkvCap *caps, int n) {
 static MkvDiag diag = { 0, 0, 0, 0, -1, 0, -1, -1, -1, -1 };
 const MkvDiag *mkv_diag(void) { return &diag; }
 
+const char *mkv_perfil_h264(const unsigned char *a, int n, char *out, size_t cap) {
+  const uint8_t *sps; int sn; H264Sps sp;
+  const char *nome; char outro[16];
+  if (!out || !cap) return "";
+  out[0] = 0;
+  if (!a || n < 4 || a[0] != 1) return out;
+  if (!h264_avcc_sps(a, n, &sps, &sn) || !h264_sps_ler(sps, sn, &sp)) { memset(&sp, 0, sizeof sp); sp.perfil = a[1]; sp.nivel = a[3]; }
+  switch (sp.perfil) {
+    case 66: nome = (a[2] & 0x40) ? "Constrained Baseline" : "Baseline"; break;
+    case 77: nome = "Main"; break;
+    case 88: nome = "Extended"; break;
+    case 100: nome = "High"; break;
+    case 110: nome = "High 10"; break;
+    case 122: nome = "High 4:2:2"; break;
+    case 244: nome = "High 4:4:4"; break;
+    default: snprintf(outro, sizeof outro, "profile %d", sp.perfil); nome = outro;
+  }
+  if (sp.largura > 0) snprintf(out, cap, "%s@%d.%d %dx%d refs=%d", nome, sp.nivel / 10, sp.nivel % 10, sp.largura, sp.altura, sp.refs);
+  else snprintf(out, cap, "%s@%d.%d", nome, sp.nivel / 10, sp.nivel % 10);
+  return out;
+}
+
 #ifdef NV_RUST_MKVCORE
 int mkv_quadro_tem_rpu(const unsigned char *p, long n, int nalTam, int *rpuTipo, int *rpuPerfil) {
   return nv_mkvcore_quadro_tem_rpu(p, n, nalTam, rpuTipo, rpuPerfil);
@@ -865,6 +926,7 @@ const char *mkv_contentor_nome(int c) {
 
 int mkv_faixas_e_caps(const char *url, MkvFaixa *saida, int max,
                       MkvCap *caps, int maxCaps, int *nCaps) {
+  avccComecar();
   char *buf;
   long n = 0;
   int achou;
@@ -910,6 +972,7 @@ int mkv_faixas_e_caps(const char *url, MkvFaixa *saida, int max,
 
 int mkv_faixas_do_trecho(const unsigned char *buf, long n, MkvFaixa *saida, int max,
                          MkvCap *caps, int maxCaps, int *nCaps) {
+  avccComecar();
   int achou;
   if (nCaps) *nCaps = 0;
   if (!buf || n < 64 || !saida || max < 1 || buf[0] != 0x1A || buf[1] != 0x45 ||
@@ -921,6 +984,7 @@ int mkv_faixas_do_trecho(const unsigned char *buf, long n, MkvFaixa *saida, int 
 }
 
 int mkv_faixas(const char *url, MkvFaixa *saida, int max) {
+  avccComecar();
   return mkv_faixas_e_caps(url, saida, max, NULL, 0, NULL);
 }
 

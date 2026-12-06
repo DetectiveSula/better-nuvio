@@ -31,3 +31,4 @@ int video_faixa_dts(const VideoFaixa *f) { (void)f; return 0; }
 // video_tpk.c passes audio offset to remuxer (convAbrirSessao).
 int  ajustes_audio_offset_ms(void) { return 0; }
 void dts_remux_set_audio_offset_ms(int ms) { (void)ms; }
+void dts_remux_set_any_audio(int on) { (void)on; }

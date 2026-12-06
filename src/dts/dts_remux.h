@@ -52,6 +52,10 @@ int dts_remux_available(void);
 void dts_remux_set_queue_budget_mib(int mib);
 /* Device offset, snapshotted by each new source. Positive delays audio only. */
 void dts_remux_set_audio_offset_ms(int ms);
+/* Whole-file mode (the .tpk's player refused the file itself, 0xfe6c0031):
+ * every audio codec FFmpeg decodes here converts, not only DTS/TrueHD/MLP, so
+ * the TV reads an MPEG-TS of the same video. Snapshotted by each new source. */
+void dts_remux_set_any_audio(int on);
 
 /* Opens the source and reads its keyframe index (one seek: Matroska parses
  * Cues lazily). audio_ordinal: which audio track to convert, counted among the
