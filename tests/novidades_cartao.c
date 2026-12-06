@@ -94,25 +94,25 @@ static void vindoDa203(void) {
   dados_gravar("novidades-20-guia.txt", "1\n");
   dados_gravar("novidades-203.txt", "1\n");
   quadroHome(1, 0, 0);
-  assert(novcartao_aberto() && !existe("novidades-better-114.txt"));
+  assert(novcartao_aberto() && !existe("novidades-better-115.txt"));
   tecla(SDLK_ESCAPE);
-  assert(existe("novidades-203.txt") && existe("novidades-better-114.txt"));
+  assert(existe("novidades-203.txt") && existe("novidades-better-115.txt"));
   novaSessao();
   quadroHome(1, 0, 0);
   assert(!novcartao_aberto());
   puts("PASS: vindo da 2.0.3: marca independente, abre uma vez");
 }
 
-// The 2.0.4 marker must not hide the Nuvio+ 1.0.14 card.
+// The 2.0.4 marker must not hide the Nuvio+ 1.0.15 card.
 static void vindoDa204(void) {
   limpar();
   dados_gravar("novidades-20-guia.txt", "1\n");
   dados_gravar("novidades-203.txt", "1\n");
   dados_gravar("novidades-204.txt", "1\n");
   quadroHome(1, 0, 0);
-  assert(novcartao_aberto() && !existe("novidades-better-114.txt"));
+  assert(novcartao_aberto() && !existe("novidades-better-115.txt"));
   tecla(SDLK_ESCAPE);
-  assert(existe("novidades-204.txt") && existe("novidades-better-114.txt"));
+  assert(existe("novidades-204.txt") && existe("novidades-better-115.txt"));
   novaSessao();
   quadroHome(1, 0, 0);
   assert(!novcartao_aberto());
@@ -199,6 +199,22 @@ static void paginas(void) {
   printf("PASS: %d paginas (sem Apoie o projeto); Continuar, Voltar e Concluir\n", n);
 }
 
+// Owner, 06/12/2026: whoever saw the 1.0.14 card still gets the 1.0.15 one
+// (it repeats the 1.0.14 items for whoever skipped that version).
+static void vindoDaB114(void) {
+  limpar();
+  dados_gravar("novidades-20-guia.txt", "1\n");
+  dados_gravar("novidades-better-114.txt", "1\n");
+  quadroHome(1, 0, 0);
+  assert(novcartao_aberto() && !existe("novidades-better-115.txt"));
+  tecla(SDLK_ESCAPE);
+  assert(existe("novidades-better-115.txt"));
+  novaSessao();
+  quadroHome(1, 0, 0);
+  assert(!novcartao_aberto());
+  puts("PASS: vindo da Nuvio+ 1.0.14: o cartao da 1.0.15 abre uma vez");
+}
+
 static void plataformas(void) {
   int lg, tpk, wgt, and;
   novcartao_teste_plataforma(NOV_LG);
@@ -213,10 +229,10 @@ static void plataformas(void) {
   novcartao_teste_plataforma(NOV_ANDROID);
   and = novcartao_itens_visiveis();
   assert(novcartao_cenas() == 0);
-  assert(lg == 12 && tpk == 14 && wgt == 12 && and == 14);   // Nuvio+ 1.0.14: thumbnails and grey cards .tpk+Android
+  assert(lg == 15 && tpk == 18 && wgt == 15 && and == 17);   // Nuvio+ 1.0.15: Samsung playback .tpk; 1.0.14 thumbnails and grey cards .tpk+Android
   assert(novcartao_paginas() >= 2 && novcartao_paginas() <= 24);  // itens e apoio
   novcartao_teste_plataforma(NOV_OUTRAS);
-  assert(novcartao_itens_visiveis() == 14);
+  assert(novcartao_itens_visiveis() == 17);
   assert(novcartao_paginas() >= 2);
   novcartao_teste_plataforma(0);
   printf("PASS: itens por plataforma: LG %d, .tpk %d, .wgt %d, Android %d\n", lg, tpk, wgt, and);
@@ -292,12 +308,13 @@ int main(int argc, char **argv) {
     else espacamento();
     return 0;
   }
-  assert(!strcmp(novcartao_versao(), "Nuvio+ 1.0.14"));
-  assert(!strcmp(novcartao_arquivo(), "novidades-better-114.txt"));
+  assert(!strcmp(novcartao_versao(), "Nuvio+ 1.0.15"));
+  assert(!strcmp(novcartao_arquivo(), "novidades-better-115.txt"));
   instalacaoNova();
   vindoDa202();
   vindoDa203();
   vindoDa204();
+  vindoDaB114();
   correnteAntigos();
   portaDaHome();
   paginas();
