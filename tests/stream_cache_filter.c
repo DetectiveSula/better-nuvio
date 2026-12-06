@@ -4,11 +4,13 @@
 #undef main
 static void sheet(void) { montar(automaticaDaFolha()); }
 static void visible(int count) { sheet();if(nFiltrados()!=count||nOrdem!=count)fprintf(stderr,"Expected %d visible, got %d/%d of %d raw\n",count,nFiltrados(),nOrdem,n);assert(nFiltrados()==count && nOrdem==count); }
-// Presentation now pins the eligible recommendation before the configured
-// stable order. Playback policy ordering remains separately asserted below.
+// Presentation pins the eligible recommendation before the configured
+// stable order, except in add-on order. Playback policy ordering remains separately asserted below.
 static void presentationOrder(const int *base,int count) {
   assert(nOrdem==count);int best=automaticoDaFolhaModo(),present=0,pos=0;
   for(int k=0;k<count;k++)present|=base[k]==best;
+  // Add-on order (like regular Nuvio) keeps the add-on's own order: nothing pinned.
+  if(ordemDoAddon()||ajustes_fonte_ordem_addon())present=0;
   if(present)assert(ordem[pos++]==best);
   for(int k=0;k<count;k++)if(!present||base[k]!=best)assert(ordem[pos++]==base[k]);
   assert(pos==count);

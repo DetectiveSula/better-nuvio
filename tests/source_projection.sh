@@ -23,6 +23,9 @@ static int compare(const Stream *a,const Stream *b){comparisons++;return source_
 #define source_duplicate_same compare
 static void porLinha(int i,float *y,int automatic){(void)automatic;ordem[nOrdem++]=i;*y+=140;}
 static float medirDicaTorrents(void){return 0;}
+static int addonOrder;
+static int ordemDoAddon(void){return addonOrder;}
+static int ajustes_fonte_ordem_addon(void){return 0;}
 '''
 suffix=r'''
 #undef malloc
@@ -32,6 +35,7 @@ int main(void){
  n=1024;lista=calloc(n,sizeof *lista);ordem=calloc(n,sizeof *ordem);assert(lista&&ordem);
  for(int k=0;k<n;k++){lista[k].fileIdx=-1;snprintf(lista[k].url,sizeof lista[k].url,"https://fixture.invalid/video/%d",k/4);}
  folhaAuto=7;reset(n);montarLimpo(0);assert(nOrdem==256&&ordem[0]==7&&dupCount[7]==4);assert(comparisons<16*n);
+ addonOrder=1;reset(n);montarLimpo(0);assert(nOrdem==256&&ordem[0]==0);addonOrder=0;
  int previous=allocations;reset(n);montarLimpo(0);assert(allocations==previous);
  dupExpanded=7;reset(n);montarLimpo(0);assert(nOrdem==259&&ordem[0]==7&&ordem[1]==4&&ordem[2]==5&&ordem[3]==6);
  listaGeracao++;reset(n);montarLimpo(0);assert(dupExpanded==-1&&nOrdem==256);

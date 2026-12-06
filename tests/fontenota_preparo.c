@@ -14,9 +14,16 @@ static void configure(int first, int priority) {
   char path[1024];
   snprintf(path, sizeof path, "%s/ajustes.txt", getenv("NUVIO_DADOS"));
   FILE *f = fopen(path, "w"); assert(f);
-  fprintf(f, "fonteAutoLocal %d\nfontePrioridadeLocal %d\nfonteIdiomaAudioLocal %d\n",
+  // "By quality" order: in add-on order the Automatic source is always the
+  // add-on's first (ajustes_fonte_primeira), and these checks need both modes.
+  fprintf(f, "fonteAutoLocal %d\nfontePrioridadeLocal %d\nfonteIdiomaAudioLocal %d\nfonteOrdemLocal 0\n",
           first, priority, 1);
   fclose(f);
+  // Already past the one-time moves to add-on order (1.0.13 and 05 Dec).
+  snprintf(path, sizeof path, "%s/fontes-1013.txt", getenv("NUVIO_DADOS"));
+  f = fopen(path, "w"); assert(f); fputs("1\n", f); fclose(f);
+  snprintf(path, sizeof path, "%s/fonteordem-1015.txt", getenv("NUVIO_DADOS"));
+  f = fopen(path, "w"); assert(f); fputs("1\n", f); fclose(f);
   snprintf(path, sizeof path, "%s/fonteauto-1015.txt", getenv("NUVIO_DADOS"));   // keep the chosen Automatic source
   f = fopen(path, "w"); assert(f); fputs("1\n", f); fclose(f);
   if (strcmp(dados_dir(), getenv("NUVIO_DADOS"))) dados_iniciar(getenv("NUVIO_DADOS"));   // the switch reads its marker here
