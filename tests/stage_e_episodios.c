@@ -153,7 +153,7 @@ int main(void) {
     cwo_marcar_estreia_cru(b.imdb, "2026-11-03T02:00:00Z");
     cwo_marcar_semente(b.imdb, agora - 30 * DIA, 3);
     selo(&b, 0, agora, "New Episode", BADGE_NOVO_EPISODIO);
-    selo(&b, 1, agora, "New", BADGE_NOVO_EPISODIO);
+    selo(&b, 1, agora, "New Episode", BADGE_NOVO_EPISODIO);
     continuar_titulo_episodio(&b, agora, ep, sizeof ep);
     assert(!strcmp(ep, "The Return"));
     /* c: aired 90 days ago: no alert, plain Next Up */
@@ -161,7 +161,7 @@ int main(void) {
     cwo_marcar_estreia_cru(c.imdb, "2026-08-07");
     cwo_marcar_semente(c.imdb, agora - 200 * DIA, 1);
     selo(&c, 0, agora, "Next Up", BADGE_NEUTRO);
-    selo(&c, 1, agora, "Next", BADGE_NEUTRO);
+    selo(&c, 1, agora, "Next Up", BADGE_NEUTRO);
     c.restanteMin = 40;                                  /* aired next-up with runtime */
     selo(&c, 0, agora, "Next Up", BADGE_NEUTRO);
     c.restanteMin = 0;

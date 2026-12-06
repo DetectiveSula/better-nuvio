@@ -61,7 +61,9 @@ void continuar_selo(const CatItem *ci, int curto, long long agoraMs,
   }
   if (cwo_alerta(ci->imdb, ci->temporada, agoraMs, &nova)) {
     if (nova) { snprintf(dst, cap, "%s", i18n("Nova temporada")); if (estilo) *estilo = BADGE_NOVA_TEMPORADA; }
-    else { snprintf(dst, cap, "%s", i18n(curto ? "Novo" : "Novo episódio")); if (estilo) *estilo = BADGE_NOVO_EPISODIO; }
+    // Full label in every card style (owner, 06/12/2026: "New" alone read as
+    // a bare tag); it fits the 212 px poster card too.
+    else { snprintf(dst, cap, "%s", i18n("Novo episódio")); if (estilo) *estilo = BADGE_NOVO_EPISODIO; }
     return;
   }
   if (!jaSaiu(ci->imdb, agoraMs, cru, sizeof cru)) {
@@ -69,7 +71,7 @@ void continuar_selo(const CatItem *ci, int curto, long long agoraMs,
       snprintf(dst, cap, "%s", i18n("A estrear"));
     return;
   }
-  snprintf(dst, cap, "%s", i18n(curto ? "Próximo" : "Próximo a assistir"));
+  snprintf(dst, cap, "%s", i18n("Próximo a assistir"));
 }
 
 void continuar_titulo_episodio(const CatItem *ci, long long agoraMs, char *dst, size_t cap) {
@@ -100,9 +102,10 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
   // STAGE E — THE BADGE OF REGULAR NUVIO (ContinueWatchingCard): in progress,
   // the remaining-time label; a next-up, "New Season" / "New Episode" when the
   // release alert holds, the countdown while it has not aired ("Upcoming"
-  // without a usable date), otherwise "Next Up". Wide and Poster styles use
-  // the short forms. Nunca inventar status de estreia: sem data registrada o
-  // episodio conta como exibido, como no oficial (hasEpisodeAired fallback).
+  // without a usable date), otherwise "Next Up", in full in every style (only
+  // the air-date countdown is shorter in Wide and Poster). Nunca inventar
+  // status de estreia: sem data registrada o episodio conta como exibido,
+  // como no oficial (hasEpisodeAired fallback).
   char selo[64];
   BadgeEstilo estilo = BADGE_NEUTRO;
   continuar_selo(ci, ajustes_cw_estilo() != 0, (long long)time(NULL) * 1000LL,
