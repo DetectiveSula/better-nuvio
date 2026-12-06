@@ -260,8 +260,8 @@ static void desenharRelogio(unsigned agora, float a) {
       ld = txt_linha(TXT_HEADLINE, data, 200, 204, 212, 255);
       txt_desenhar_alpha(ld, floorf(cx - (float)ld.w * 0.5f), yl + 30.0f, 0.62f * a);
       if (proxLinha[0]) {
-        TxtLinha k = txt_linha(TXT_CAPTION2, i18n("Próxima estreia"), 150, 154, 164, 255);
-        lp = txt_linha_corta(TXT_CALLOUT, proxLinha, 210, 214, 222, 255, 1100.0f);
+        TxtLinha k = txt_linha(TXT_DET_META_GEN, i18n("Próxima estreia"), 150, 154, 164, 255);
+        lp = txt_linha_corta(TXT_SINOPSE_34, proxLinha, 210, 214, 222, 255, 1300.0f);
         txt_desenhar_alpha(k, floorf(cx - (float)k.w * 0.5f), yl + 30.0f + (float)ld.h + 40.0f, 0.5f * a);
         txt_desenhar_alpha(lp, floorf(cx - (float)lp.w * 0.5f),
                            yl + 30.0f + (float)ld.h + 40.0f + (float)k.h + 8.0f, 0.55f * a);
@@ -335,34 +335,40 @@ static void desenharVitrine(unsigned agora, float a) {
   { float y = DESC_BASE, k[5];
     int i, okHome = app_na_home();
     char meta[256], sin[400];
-    TxtLinha lMeta, lSin, lFonte, lOk = { 0 };
+    TxtLinha lMeta, lFonte, lOk = { 0 };
+    // TV-SIZED TEXT (owner, 06/12/2026: "screen saver text is too small on
+    // tv"): origin and OK 26 (were 21), meta 27 (21), the synopsis 28 on up to
+    // two lines (22, one line).
+    TxtEstilo sinE = ajustes_sinopse_tamanho() ? TXT_SINOPSE_35 : TXT_SINOPSE_28;
+    float sinLead = ajustes_sinopse_tamanho() ? 46.0f : 38.0f, sinH = 0.0f;
     for (i = 0; i < 5; i++) {
       float e = suave((t - 1.6f - (float)i * 0.45f) / 0.8f);
       k[i] = e * (1.0f - sai) * a;
     }
     metaDe(c, meta, sizeof meta);
     primeiraFrase(c->sinopse, sin, sizeof sin);
-    lFonte = txt_linha(TXT_CAPTION2, c->naLista ? i18n("Na sua lista")
+    lFonte = txt_linha(TXT_DET_META_GEN, c->naLista ? i18n("Na sua lista")
                                      : c->progresso > 0 ? i18n("Continuar assistindo")
                                      : i18n("No seu catálogo"), 190, 194, 204, 255);
-    lMeta = txt_linha_corta(TXT_HERO_META, meta, 226, 228, 234, 255, DESC_TEXTO_W);
-    lSin = sin[0] ? txt_linha_corta(sinopse_estilo(TXT_HERO_SIN), sin, 200, 204, 212, 255, DESC_TEXTO_W)
-                  : (TxtLinha){ 0 };
-    if (okHome) lOk = txt_linha(TXT_CAPTION2, i18n("OK para abrir"), 240, 242, 246, 255);
+    lMeta = txt_linha_corta(TXT_HERO_META_GG, meta, 226, 228, 234, 255, DESC_TEXTO_W);
+    if (sin[0]) sinH = txt_bloco_corta(sinE, sin, 200, 204, 212, -1, 0, DESC_TEXTO_W, sinLead, 0, 2);
+    if (okHome) lOk = txt_linha(TXT_DET_META_GEN, i18n("OK para abrir"), 240, 242, 246, 255);
     // De baixo para cima: dica, sinopse, meta, titulo, origem.
     if (lOk.tex) {
-      float pw = (float)lOk.w + 44.0f, ph = 46.0f;
+      float pw = (float)lOk.w + 52.0f, ph = 56.0f;
       GfxRect pill = { DESC_X, y - ph, pw, ph };
       float sobe = (1.0f - k[4]) * 12.0f;
       pill.y += sobe;
       gfx_cor(pill, 0.5f, 1, 1, 1, 0.16f * k[4]);
-      txt_desenhar_alpha(lOk, DESC_X + 22.0f, pill.y + (ph - (float)lOk.h) * 0.5f, k[4]);
+      txt_desenhar_alpha(lOk, DESC_X + 26.0f, pill.y + (ph - (float)lOk.h) * 0.5f, k[4]);
       y -= ph + 34.0f;
     }
-    if (lSin.tex) {
-      y -= (float)lSin.h;
-      txt_desenhar_alpha(lSin, DESC_X, y + (1.0f - k[3]) * 12.0f, k[3]);
-      y -= 16.0f;
+    if (sinH > 0.0f) {
+      float hUlt = (float)txt_linha(sinE, "Ag", 255, 255, 255, 255).h;
+      y -= sinH - sinLead + hUlt;
+      txt_bloco_corta(sinE, sin, 200, 204, 212, DESC_X, y + (1.0f - k[3]) * 12.0f,
+                      DESC_TEXTO_W, sinLead, k[3], 2);
+      y -= 18.0f;
     }
     y -= (float)lMeta.h;
     txt_desenhar_alpha(lMeta, DESC_X, y + (1.0f - k[2]) * 12.0f, k[2]);

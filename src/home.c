@@ -4451,21 +4451,32 @@ static int heroNomeLogo(const CatItem *ci, const char *url, int loaded,
 
 // Hero size (Settings): 0 Normal, 1 Grande, 2 Muito grande. The logo and the
 // information lines scale together; the layout below measures everything.
-static float heroMetaLinha(void) { return NV_LD_HERO_META * ajustes_hero_escala_info(); }
+// On a TV the TEXT sits one step up (owner, 06/12/2026: "hero text is too
+// small to read on tv"): Normal reads like Grande, Grande like Muito grande.
+// The logo keeps the chosen step (ajustes_hero_escala_logo).
+static int heroTexto(void) {
+  int t = ajustes_hero_tamanho();
+  return layout_tv_readability() && t < 2 ? t + 1 : t;
+}
+static float heroEscalaInfo(void) {
+  static const float e[3] = { 1.0f, 1.15f, 1.3f };
+  return e[heroTexto()];
+}
+static float heroMetaLinha(void) { return NV_LD_HERO_META * heroEscalaInfo(); }
 static float heroSecLinha(void) {
-  return (ajustes_hero_tamanho() ? fmaxf(NV_LD_HERO_SEC, BADGE_H) : NV_LD_HERO_SEC) * ajustes_hero_escala_info();
+  return (heroTexto() ? fmaxf(NV_LD_HERO_SEC, BADGE_H) : NV_LD_HERO_SEC) * heroEscalaInfo();
 }
 static TxtEstilo heroMetaEstilo(void) {
-  int t = ajustes_hero_tamanho();
+  int t = heroTexto();
   return t == 2 ? TXT_HERO_META_GG : t == 1 ? TXT_HERO_META_G : TXT_HERO_META;
 }
 static float heroSinEntrelinha(void) {
-  if (ajustes_hero_tamanho() == 2) return 38.0f;
-  return ajustes_hero_sinopse_grande() ? 32.0f : NV_LD_HERO_SIN;
+  if (heroTexto() == 2) return 38.0f;
+  return heroTexto() == 1 || ajustes_hero_sinopse_grande() ? 32.0f : NV_LD_HERO_SIN;
 }
 static TxtEstilo heroSinEstilo(void) {
-  if (ajustes_hero_tamanho() == 2) return TXT_SINOPSE_28;
-  return ajustes_hero_sinopse_grande() ? TXT_HERO_SIN_GRANDE : TXT_HERO_SIN;
+  if (heroTexto() == 2) return TXT_SINOPSE_28;
+  return heroTexto() == 1 || ajustes_hero_sinopse_grande() ? TXT_HERO_SIN_GRANDE : TXT_HERO_SIN;
 }
 
 typedef struct {
@@ -4690,7 +4701,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
                              float aCopy, float cin, float btnH, float btnGap,
                              float slot) {
   logoH *= ajustes_hero_escala_logo();
-  sinW = fminf(homeLarguraUtil(), sinW * ajustes_hero_escala_info());
+  sinW = fminf(homeLarguraUtil(), sinW * heroEscalaInfo());
   int contHero = (ci && ci->progresso > 0 && ci->restanteMin > 0);
   int seguirHero = (ci && ci->progresso == 0 && (trakt_e_a_seguir(ci->imdb) || simkl_e_a_seguir(ci->imdb) || cwo_conta_a_seguir(ci->imdb)));
 
@@ -4788,7 +4799,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   HeroCopyLayout copy = heroCopyLayout(base, hSin, metaLinha[0] != 0, temSec,
                                       captionH, logoH, btnH, btnGap, minTop, slot, friendsH);
   TxtLinha tituloTelefone = {0};
-  if (ajustes_hero_tamanho() && !heroCompactoTelefone()) {
+  if (heroTexto() && !heroCompactoTelefone()) {
     // Keep the enlarged block above the same row boundary and below the header.
     while (copy.logo + copy.logoHeight - minTop < logoH && sinopse[0] && sinLinhas > 1) {
       sinLinhas--;
@@ -4923,7 +4934,7 @@ static float desenhaCopiaHero(const CatItem *ci, int principal, float x,
   if (temSec && aCopy > 0.004f) {
     float cx = x;
     float a = aCopy;
-    float scale = ajustes_hero_escala_info();
+    float scale = heroEscalaInfo();
     float rowW = sinW / scale;
     if (scale != 1.0f) gfx_transformar(x, ySec, scale, 0, 0);
     if (destaque[0]) {

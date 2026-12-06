@@ -42,6 +42,10 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
   float esc = r.w / familia_estilo_largura(estilo);
   float pad = NV_CW_PAD * esc, largura = r.w - pad * 2;
   float legivel = txt_tv_ampliacao_ativa() ? 1.17f : 1.0f;
+  // TV-SIZED LABELS (owner, 06/12/2026: "quite small on tv"): the name, the
+  // status pill and the detail line are 26 px (were 21 / 21 / 23), the avatar
+  // and the pill grow with them.
+  float pilH = 38.0f * legivel, pilPad = 12.0f * legivel;
   if (!ci) return;
   if (!perfil || !familia_cartao_do_perfil(perfil, &c)) memset(&c, 0, sizeof c);
   gfx_veu_base(r, raio, NV_CW_VEU_F, NV_CW_VEU_A);
@@ -49,12 +53,15 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
   familia_rotulos(c.perfil ? &c : NULL, (long long)time(NULL) * 1000LL,
                   pilula, sizeof pilula, linha, sizeof linha);
   if (c.aoVivo) snprintf(pilula, sizeof pilula, "%s", i18n("Assistindo agora"));
-  float statusW = pilula[0] && estilo != 3 && estilo != 5 ? badge_info_largura(pilula, largura * 0.55f) : 0;
+  TxtLinha lPil = pilula[0] && estilo != 3 && estilo != 5
+      ? txt_linha_corta(TXT_DET_META_GEN, pilula, 238, 240, 244, 255, fmaxf(1, largura * 0.6f - pilPad * 2))
+      : (TxtLinha){ 0 };
+  float statusW = lPil.w > 0 ? (float)lPil.w + pilPad * 2 : 0;
 
   // Top left: who. A dark chip keeps the name legible over any artwork.
   if (c.perfil) {
-    float d = 30.0f * esc * legivel, chipPad = 6.0f * esc * legivel;
-    TxtLinha nome = txt_linha_corta(TXT_CAPTION2, c.nome, 245, 246, 248, 255, fmaxf(1, largura - statusW - 12 * esc - d - chipPad * 3));
+    float d = 34.0f * esc * legivel, chipPad = 6.0f * esc * legivel;
+    TxtLinha nome = txt_linha_corta(TXT_DET_META_GEN, c.nome, 245, 246, 248, 255, fmaxf(1, largura - statusW - 10 * esc - d - chipPad * 3));
     GfxRect chip = { r.x + pad, r.y + pad, d + chipPad * 3 + nome.w, d + chipPad * 2 };
     GfxRect disco = { chip.x + chipPad, chip.y + chipPad, d, d };
     GLuint foto = c.avatar[0] ? tex_obter_card(c.avatar, d * 2) : 0;
@@ -70,7 +77,7 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
       char ini[8]; size_t z = 1;
       while (z < 4 && (c.nome[z] & 0xc0) == 0x80) z++;
       memcpy(ini, c.nome, z); ini[z] = 0;
-      TxtLinha l = txt_linha(TXT_CAPTION2, ini, 250, 250, 252, 255);
+      TxtLinha l = txt_linha(TXT_DET_META_GEN, ini, 250, 250, 252, 255);
       txt_desenhar(l, disco.x + (d - l.w) * 0.5f, disco.y + (d - l.h) * 0.5f);
     }
     txt_desenhar(nome, disco.x + d + chipPad, chip.y + (chip.h - nome.h) * 0.5f);
@@ -99,11 +106,14 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
               tinta / 255.0f, tinta / 255.0f, tinta / 255.0f, 1.0f);
     txt_desenhar(t, pr.x + 22.0f * esc + ic + 10.0f * esc, pr.y + (h - t.h) * 0.5f);
     pilula[0] = 0;
+    statusW = 0;
   }
   // Top right: what kind of activity.
-  if (pilula[0] && estilo != 3 && estilo != 5) {
-    badge_info_desenhar(r.x + r.w - pad - statusW, r.y + pad + 1.0f * esc,
-                         pilula, largura * 0.55f, 1.0f);
+  if (pilula[0] && statusW > 0) {
+    float chipH = 34.0f * esc * legivel + 12.0f * esc * legivel;   // the name chip's height
+    GfxRect pr = { r.x + r.w - pad - statusW, r.y + pad + (chipH - pilH) * 0.5f, statusW, pilH };
+    badge_fundo_info(pr, 1.0f);
+    txt_desenhar(lPil, pr.x + pilPad, pr.y + (pilH - lPil.h) * 0.5f);
   }
 
   // Bottom: icon, title, detail line, progress.
@@ -111,7 +121,7 @@ void familia_desenhar_cartao(const CatItem *ci, GfxRect r, float raio, float foc
   float livre = largura - ic - 14.0f * esc;
   float base = r.y + r.h - (c.estado == FAM_EM_CURSO ? 26.0f : 18.0f) * esc;
   if (linha[0] && estilo != 5) {
-    TxtLinha l = txt_linha_corta(TXT_CW_META, linha, 222, 226, 234, 255, livre);
+    TxtLinha l = txt_linha_corta(TXT_SINOPSE_26, linha, 222, 226, 234, 255, livre);
     base -= l.h;
     txt_desenhar_alpha(l, r.x + pad, base, 1);
     base -= 4.0f * esc;
